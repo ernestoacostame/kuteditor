@@ -1,3 +1,10 @@
+kuteditor (2.76-1) unstable; urgency=medium
+
+  * Corrección de visibilidad de métodos Q_INVOKABLE de TrackModel en Qt 6.7 (macOS Intel).
+  * Aceptación explícita de eventos drag-and-drop en DropArea y actualización de onda en vivo durante la grabación.
+
+ -- KutStudio <soporte@kutstudio.com>  Sun, 29 Nov 2026 15:24:00 -0600
+
 kuteditor (2.75-1) unstable; urgency=medium
 
   * Corrección de parámetros de exportación en ffmpeg (eliminado -channel_layout obsoleto y -map 1:v en OGG).
