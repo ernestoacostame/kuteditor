@@ -90,7 +90,6 @@ public:
     const QVector<float>& processedVec() const { return processedSamples ? *processedSamples : m_emptyVec; }
     QVector<float>& processedVec() { if (!processedSamples) processedSamples = std::make_shared<QVector<float>>(); return *processedSamples; }
 
-  private:
     static inline const QVector<float> m_emptyVec{};
   };
 
