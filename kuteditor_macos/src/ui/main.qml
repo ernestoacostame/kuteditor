@@ -1067,6 +1067,48 @@ ApplicationWindow {
         context: Qt.ApplicationShortcut
         onActivated: AudioEngine.seekTime(AudioEngine.totalTime)
     }
+    function seekBy(deltaSec) {
+        var maxSec = AudioEngine.totalTime
+        var nextSec = Math.max(0, AudioEngine.currentTime + deltaSec)
+        if (maxSec > 0) nextSec = Math.min(maxSec, nextSec)
+        AudioEngine.seekTime(nextSec)
+    }
+    Shortcut {
+        sequence: "Left"
+        context: Qt.ApplicationShortcut
+        enabled: !(root.activeFocusItem && root.activeFocusItem.cursorPosition !== undefined)
+        onActivated: root.seekBy(-1.0)
+    }
+    Shortcut {
+        sequence: "Right"
+        context: Qt.ApplicationShortcut
+        enabled: !(root.activeFocusItem && root.activeFocusItem.cursorPosition !== undefined)
+        onActivated: root.seekBy(1.0)
+    }
+    Shortcut {
+        sequence: "Shift+Left"
+        context: Qt.ApplicationShortcut
+        enabled: !(root.activeFocusItem && root.activeFocusItem.cursorPosition !== undefined)
+        onActivated: root.seekBy(-5.0)
+    }
+    Shortcut {
+        sequence: "Shift+Right"
+        context: Qt.ApplicationShortcut
+        enabled: !(root.activeFocusItem && root.activeFocusItem.cursorPosition !== undefined)
+        onActivated: root.seekBy(5.0)
+    }
+    Shortcut {
+        sequence: "Alt+Left"
+        context: Qt.ApplicationShortcut
+        enabled: !(root.activeFocusItem && root.activeFocusItem.cursorPosition !== undefined)
+        onActivated: root.seekBy(-0.1)
+    }
+    Shortcut {
+        sequence: "Alt+Right"
+        context: Qt.ApplicationShortcut
+        enabled: !(root.activeFocusItem && root.activeFocusItem.cursorPosition !== undefined)
+        onActivated: root.seekBy(0.1)
+    }
     Shortcut {
         sequences: [StandardKey.Copy]
         context: Qt.ApplicationShortcut
