@@ -21,14 +21,25 @@
 
 ### Key Features
 
-* **Multitrack Recording & Editing**: High-performance, low-latency audio capture and editing with independent track gain, panning, solo/mute controls, and clean timeline navigation.
+* **Multitrack Recording & Non-Destructive Editing**: High-performance, low-latency audio capture and editing with independent track gain, panning, solo/mute controls, clip splitting (`S`), region/track selection, copy/cut/paste/duplicate, full undo/redo history, and native project saving/loading.
+* **GPU-Accelerated Timeline & Waveform Rendering**: Fast waveform mipmap computation and rendering powered by GPU compute shaders and memory-mapped audio buffers (`mmap`), keeping navigation smooth even on multi-hour recordings.
+* **Keyboard-First Timeline Navigation**: Play/stop (`Space`), record (`Ctrl+R`), split at playhead (`S`), add chapter (`M`), zoom (`Ctrl++`/`Ctrl+-`/`Ctrl+0`), jump to start/end (`Home`/`End`), and step the playhead with `Left`/`Right` (±1s), `Shift+Left/Right` (±5s), and `Alt+Left/Right` (±0.1s).
+* **Built-In AI & Studio Audio FX Chain**:
+  * **AI Noise Reduction**: Integrated **DeepFilterNet** and **RNNoise** neural denoisers, plus classic De-Noiser and Noise Gate.
+  * **Dynamics & Broadcast Processing**: Compressor, Limiter, Expander, De-Esser, Auto-Gain, **Auto-Ducking** (automatically lowers music/background tracks when speech is detected), and Master FX bus.
+  * **EQ, Filters & Spatial**: Parametric Equalizer, High-Pass, Low-Pass, Notch Filter, Trim Gain, Stereo Widener, Mono Mixer, and Phase Invert.
+  * **Automation & Cleanup**: Dynamic LUFS track normalization (`Ctrl+Shift+N`) and **Truncate Silence** to automatically trim long pauses.
+* **Local AI Transcription (Whisper)**: Built-in offline speech-to-text with downloadable Whisper models and an interactive transcript panel where clicking any segment jumps directly to that timestamp.
+* **Professional Metering & Spectral View**: Real-time Peak Meters, VU Meters, and Spectral Display alongside the timeline ruler.
+* **Local & Online Audio Library**: Organize local intros, beds, and sound effects or browse online library assets directly from the sidebar.
+* **Flexible Export & LUFS Mastering**: Export to **MP3 (192k CBR)**, **WAV (PCM)**, **OGG Vorbis**, **FLAC**, and **M4A (AAC 192k)** with built-in loudness normalization presets (**-14 LUFS** Spotify, **-16 LUFS** Podcast, **-19 LUFS** Apple Podcasts, **-23 LUFS** EBU) and automatic ID3/chapter tagging.
 * **Low-Latency Native Audio Engines**:
   * **Linux**: Native JACK API integration with full PipeWire (`pipewire-jack`) compatibility. Supports physical hardware interfaces (e.g. RØDECaster Pro/Duo, Streamer X) as well as virtual routing channels (UNIFY, CasterManager, Loopback).
   * **macOS**: Native CoreAudio HAL driver support for Apple Silicon & Intel.
   * **Windows**: Native WASAPI (Windows Audio Session API) endpoint management.
 * **Podcasting 2.0 Ready**: Built-in visual editor for Podcasting 2.0 chapters, episode-specific cover art, timestamps, URLs, and show notes.
 * **Seamless KutPod Cloud Sync**: Connects directly to your **KutPod** instance via REST API and Bearer tokens, allowing you to upload audio, generate RSS feeds, and publish episodes without opening a browser.
-* **Multi-Account & Multi-Show Management**: Easily switch between shows and server instances without repeatedly logging in or out.
+* **Multi-Account, Multi-Show & Bilingual UI**: Easily switch between shows and server instances without repeatedly logging in or out, with full English and Spanish interface support.
 * **Modern & Lightweight Qt Interface**: Fast, responsive GUI built on Qt 6 with native dark theme support, cross-platform UI consistency, and zero bloat.
 
 ### Platform Support & Installation
@@ -77,14 +88,25 @@ This project is licensed under the **GNU General Public License v3.0 (GPL-3.0-or
 
 ### Características Principales
 
-* **Grabación y Edición Multipista**: Captura y edición de audio de alto rendimiento y baja latencia con control de ganancia por pista, paneo, solo/silencio (Mute/Solo) y navegación fluida en la línea de tiempo.
+* **Grabación y Edición Multipista No Destructiva**: Captura y edición de audio de alto rendimiento y baja latencia con ganancia por pista, paneo, Solo/Mute, división de clips (`S`), selección temporal y por pistas, copiar/cortar/pegar/duplicar, historial completo de deshacer/rehacer y guardado/apertura de proyectos nativos.
+* **Línea de Tiempo Acelerada por GPU**: Cálculo de *mipmaps* y renderizado de formas de onda mediante shaders GPU y buffers mapeados en memoria (`mmap`), manteniendo una navegación fluida incluso en grabaciones de varias horas.
+* **Navegación Rápida por Teclado**: Reproducir/detener (`Space`), grabar (`Ctrl+R`), dividir en el cursor (`S`), añadir capítulo (`M`), zoom (`Ctrl++`/`Ctrl+-`/`Ctrl+0`), ir al inicio/fin (`Home`/`End`) y mover el cursor con `Flecha Izquierda`/`Derecha` (±1s), `Shift+Flecha` (±5s) y `Alt+Flecha` (±0.1s).
+* **Cadena Completa de Efectos e IA en Tiempo Real**:
+  * **Reducción de Ruido con IA**: Motores neuronales **DeepFilterNet** y **RNNoise** integrados, además de De-Noiser clásico y Puerta de Ruido (Noise Gate).
+  * **Dinámica y Procesamiento Vocal**: Compresor, Limitador, Expansor, De-Esser, Auto-Gain, **Auto-Ducking** (atenúa música u otras pistas automáticamente cuando hay voz) y efectos en el bus Master.
+  * **Ecualización, Filtros y Estéreo**: Ecualizador paramétrico, filtros Paso Alto (High-Pass), Paso Bajo (Low-Pass) y Notch, Trim Gain, Stereo Widener, Mono Mixer e Inversión de Fase.
+  * **Automatización y Limpieza**: Normalización dinámica LUFS por pista o proyecto completo (`Ctrl+Shift+N`) y **Truncar Silencios** para recortar pausas largas automáticamente.
+* **Transcripción Local con IA (Whisper)**: Transcripción offline integrada con descarga y gestión de modelos Whisper y panel interactivo sincronizado (haz clic en cualquier segmento para saltar a ese instante).
+* **Medición Profesional y Análisis Espectral**: Medidores de pico (*Peak Meter*), **VU Meter** y analizador espectral en tiempo real junto a la regla de tiempo.
+* **Librería Local y Online**: Organiza cortinillas, música y efectos locales o explora recursos online directamente desde el panel lateral.
+* **Exportación Profesional y Masterización LUFS**: Exporta en **MP3 (192k CBR)**, **WAV (PCM)**, **OGG Vorbis**, **FLAC** y **M4A (AAC 192k)** con presets de normalización (**-14 LUFS** Spotify, **-16 LUFS** Podcast, **-19 LUFS** Apple Podcasts, **-23 LUFS** EBU) y etiquetado automático ID3 y de capítulos.
 * **Motores de Audio Nativos de Baja Latencia**:
   * **Linux**: API nativa de JACK con compatibilidad total con PipeWire (`pipewire-jack`). Soporta interfaces físicas (como RØDECaster Duo, Streamer X) y canales de audio virtuales (UNIFY, CasterManager, Loopback).
   * **macOS**: Soporte nativo de CoreAudio HAL optimizado para Apple Silicon e Intel.
   * **Windows**: Gestión de dispositivos mediante la API nativa WASAPI.
 * **Soporte Podcasting 2.0**: Editor visual integrado para capítulos Podcasting 2.0, portadas individuales por episodio, marcas de tiempo, enlaces y notas del programa.
 * **Sincronización Directa con KutPod**: Conexión transparente con tu servidor **KutPod** mediante API REST y tokens Bearer, permitiendo subir y publicar episodios con un solo clic sin necesidad de abrir el navegador.
-* **Gestión Multicuenta y Multipodcast**: Administra múltiples proyectos y podcasts sin tener que iniciar o cerrar sesión constantemente.
+* **Gestión Multicuenta, Multipodcast e Interfaz Bilingüe**: Administra múltiples proyectos y podcasts sin iniciar o cerrar sesión constantemente, con interfaz completa en español e inglés.
 * **Interfaz Profesional en Qt**: Desarrollado en Qt 6, garantizando un rendimiento sobresaliente, tema oscuro moderno y consistencia visual en todos los entornos de escritorio.
 
 ### Soporte de Plataformas e Instalación
