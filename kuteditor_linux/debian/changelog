@@ -1,3 +1,10 @@
+kuteditor (2.77-1) unstable; urgency=medium
+
+  * Atajos de teclado con flechas Izquierda/Derecha (±1s, Shift ±5s, Alt ±0.1s) para mover el cursor en la línea de tiempo.
+  * Actualización completa del README con todas las características del editor.
+
+ -- KutStudio <soporte@kutstudio.com>  Tue, 01 Dec 2026 16:01:00 -0600
+
 kuteditor (2.76-1) unstable; urgency=medium
 
   * Corrección de visibilidad de métodos Q_INVOKABLE de TrackModel en Qt 6.7 (macOS Intel).
