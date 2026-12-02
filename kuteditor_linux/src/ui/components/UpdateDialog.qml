@@ -5,10 +5,10 @@ import QtQuick.Layouts
 Window {
     id: root
     title: qsTr("Actualizaciones de KutEditor")
-    width: 500
-    height: 440
-    minimumWidth: 440
-    minimumHeight: 380
+    width: 620
+    height: 490
+    minimumWidth: 560
+    minimumHeight: 420
     flags: Qt.Dialog | Qt.WindowTitleHint | Qt.WindowCloseButtonHint
     modality: Qt.ApplicationModal
     color: "#22252a"
