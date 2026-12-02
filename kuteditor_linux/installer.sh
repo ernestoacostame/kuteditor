@@ -150,8 +150,20 @@ if is_arch; then
         if [ $? -eq 0 ]; then
             echo ""
             echo "¡Kut Editor empaquetado e instalado exitosamente con Pacman!"
-            # Limpiar el archivo .pkg.tar.zst y los directorios build que quedaron atrás
-            rm -rf src/build/ build/ pkg/ *.pkg.tar.*
+            # Mover los paquetes generados a dist/ y generar archivo sha256sum
+            mkdir -p dist
+            shopt -s nullglob
+            for pkgfile in *.pkg.tar.*; do
+                if [ -f "$pkgfile" ]; then
+                    mv -f "$pkgfile" dist/
+                    (cd dist && sha256sum "$pkgfile" > "$pkgfile.sha256")
+                fi
+            done
+            (cd dist && ls -1 *.pkg.tar.* >/dev/null 2>&1 && sha256sum *.pkg.tar.* > SHA256SUMS || true)
+            shopt -u nullglob
+            echo "Paquete(s) y checksums guardados en: $(pwd)/dist/"
+            # Limpiar los directorios build temporales que quedaron atrás
+            rm -rf src/build/ build/ pkg/
         else
             echo "Error al crear el paquete de Arch Linux."
         fi
