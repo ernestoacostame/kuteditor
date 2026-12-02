@@ -114,7 +114,7 @@ if is_arch; then
     status=$?
 
     if [ $status -eq 0 ]; then
-        mkdir -p dist
+        rm -rf dist && mkdir -p dist
         shopt -s nullglob
         for pkgfile in *.pkg.tar.*; do
             if [ -f "$pkgfile" ]; then
@@ -140,7 +140,7 @@ else
     if is_debian; then
         echo "Detectado Debian/Ubuntu. Empaquetando DEB de producción..."
         (cd build && cpack -G DEB) || exit 1
-        mkdir -p dist
+        rm -rf dist && mkdir -p dist
         mv -f build/kuteditor-*.deb dist/ 2>/dev/null || true
         update_dist_checksums
         echo "¡Paquete DEB de producción guardado en: $SCRIPT_DIR/dist/!"
@@ -148,7 +148,7 @@ else
     elif is_fedora; then
         echo "Detectado Fedora/RedHat. Empaquetando RPM de producción..."
         (cd build && cpack -G RPM) || exit 1
-        mkdir -p dist
+        rm -rf dist && mkdir -p dist
         mv -f build/kuteditor-*.rpm dist/ 2>/dev/null || true
         update_dist_checksums
         echo "¡Paquete RPM de producción guardado en: $SCRIPT_DIR/dist/!"

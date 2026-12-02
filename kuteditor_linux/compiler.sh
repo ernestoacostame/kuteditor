@@ -135,7 +135,7 @@ DEB="${BUILD_ROOT}/kuteditor_${VERSION}-${REVISION}_$(dpkg --print-architecture)
 [[ -f "${DEB}" ]] || error "The .deb was not produced where it was expected: ${DEB}"
 
 DIST_DIR="${PROJECT_DIR}/dist"
-mkdir -p "${DIST_DIR}"
+rm -rf "${DIST_DIR}" && mkdir -p "${DIST_DIR}"
 DEB_BASENAME="$(basename "${DEB}")"
 mv -f "${DEB}" "${DIST_DIR}/"
 RESULT="${DIST_DIR}/${DEB_BASENAME}"
