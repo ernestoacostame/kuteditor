@@ -69,18 +69,64 @@ is_fedora() {
 update_dist_checksums() {
     mkdir -p dist
     shopt -s nullglob
-    local files=(dist/*.pkg.tar.* dist/*.deb dist/*.rpm)
-    for f in "${files[@]}"; do
-        if [ -f "$f" ]; then
+    local candidates=(dist/*.pkg.tar.* dist/*.deb dist/*.rpm)
+    local pkgs=()
+    for f in "${candidates[@]}"; do
+        if [ -f "$f" ] && [[ "$f" != *.sha256 ]]; then
             local base
             base="$(basename "$f")"
+            pkgs+=("$base")
             (cd dist && sha256sum "$base" > "$base.sha256")
         fi
     done
-    if [ ${#files[@]} -gt 0 ]; then
-        (cd dist && sha256sum *.pkg.tar.* *.deb *.rpm 2>/dev/null > SHA256SUMS || true)
+    if [ ${#pkgs[@]} -gt 0 ]; then
+        (cd dist && sha256sum "${pkgs[@]}" > SHA256SUMS)
     fi
     shopt -u nullglob
+}
+
+publish_github_release() {
+    local rel_ver="${PKGBUILD_VER:-}"
+    if [ -z "$rel_ver" ] && [ -f "CMakeLists.txt" ]; then
+        rel_ver=$(grep -E "project\(kuteditor VERSION " CMakeLists.txt | sed -E 's/.*VERSION ([0-9.]+).*/\1/')
+    fi
+    if [ -z "$rel_ver" ]; then
+        echo "Advertencia: No se pudo determinar la versión para publicar en GitHub."
+        return 0
+    fi
+
+    if ! command -v gh &>/dev/null; then
+        echo "Nota: Instala GitHub CLI ('gh') si deseas publicar la Release automáticamente."
+        return 0
+    fi
+    if ! gh auth status &>/dev/null; then
+        echo "Nota: Inicia sesión con 'gh auth login' para publicar la Release en GitHub."
+        return 0
+    fi
+
+    local tag="v$rel_ver"
+    local repo="ernestoacostame/kuteditor"
+    echo ""
+    read -r -p "¿Publicar/actualizar la Release $tag en GitHub ($repo)? [s/N]: " pub_rel
+    if [[ ! "$pub_rel" =~ ^[SsYy]$ ]]; then
+        return 0
+    fi
+
+    shopt -s nullglob
+    local assets=(dist/*)
+    shopt -u nullglob
+    if [ ${#assets[@]} -eq 0 ]; then
+        echo "No hay archivos en dist/ para subir."
+        return 1
+    fi
+
+    if gh release view "$tag" -R "$repo" &>/dev/null; then
+        echo "La Release $tag ya existe. Subiendo/actualizando archivos de dist/..."
+        gh release upload "$tag" "${assets[@]}" --clobber -R "$repo"
+    else
+        echo "Creando Release $tag en GitHub..."
+        gh release create "$tag" "${assets[@]}" -R "$repo" --title "KutEditor $tag" --generate-notes
+    fi
 }
 
 if is_arch; then
@@ -127,6 +173,7 @@ if is_arch; then
         echo ""
         echo "¡Paquete de producción generado en: $SCRIPT_DIR/dist/!"
         ls -lh dist/
+        publish_github_release
     else
         echo "Error al empaquetar para Arch Linux."
         exit $status
@@ -145,6 +192,7 @@ else
         update_dist_checksums
         echo "¡Paquete DEB de producción guardado en: $SCRIPT_DIR/dist/!"
         ls -lh dist/
+        publish_github_release
     elif is_fedora; then
         echo "Detectado Fedora/RedHat. Empaquetando RPM de producción..."
         (cd build && cpack -G RPM) || exit 1
@@ -153,6 +201,7 @@ else
         update_dist_checksums
         echo "¡Paquete RPM de producción guardado en: $SCRIPT_DIR/dist/!"
         ls -lh dist/
+        publish_github_release
     else
         echo "¡Compilación de producción completada en ./build/kuteditor!"
     fi
