@@ -38,6 +38,10 @@ cmake-build-*/
 dist/
 **/dist/
 
+# Scripts locales
+kuteditor_linux/installer_arch.sh
+kuteditor_linux/installer_arch
+
 # Claves privadas, certificados y credenciales
 sparkle_private_key*
 *.key

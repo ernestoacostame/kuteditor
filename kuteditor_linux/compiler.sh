@@ -134,11 +134,25 @@ dpkg-buildpackage -us -uc -b
 DEB="${BUILD_ROOT}/kuteditor_${VERSION}-${REVISION}_$(dpkg --print-architecture).deb"
 [[ -f "${DEB}" ]] || error "The .deb was not produced where it was expected: ${DEB}"
 
-mv "${DEB}" "${PROJECT_DIR}/"
-RESULT="${PROJECT_DIR}/$(basename "${DEB}")"
+DIST_DIR="${PROJECT_DIR}/dist"
+mkdir -p "${DIST_DIR}"
+DEB_BASENAME="$(basename "${DEB}")"
+mv -f "${DEB}" "${DIST_DIR}/"
+RESULT="${DIST_DIR}/${DEB_BASENAME}"
+
+(
+  cd "${DIST_DIR}"
+  sha256sum "${DEB_BASENAME}" > "${DEB_BASENAME}.sha256"
+  shopt -s nullglob
+  pkgs=(*.pkg.tar.* *.deb *.rpm)
+  if (( ${#pkgs[@]} > 0 )); then
+    sha256sum "${pkgs[@]}" > SHA256SUMS
+  fi
+)
 
 step "Done"
 echo "Package: ${RESULT}"
+echo "SHA256:  ${RESULT}.sha256"
 echo ""
 echo "Install it with:"
 echo "  sudo apt install ${RESULT}"
@@ -146,4 +160,4 @@ echo ""
 echo "The build tree is kept in ${BUILD_ROOT} so a failed run can be inspected."
 
 # The packaging steps run under sudo and leave root-owned files behind.
-sudo chown -R "$(id -un):$(id -gn)" "${BUILD_ROOT}" "${PROJECT_DIR}" 2>/dev/null || true
+sudo chown -R "$(id -un):$(id -gn)" "${BUILD_ROOT}" "${DIST_DIR}" "${PROJECT_DIR}" 2>/dev/null || true
