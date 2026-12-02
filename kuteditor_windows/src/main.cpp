@@ -22,6 +22,7 @@
 #include "io/FileHelper.h"
 #include "transcription/TranscriptionManager.h"
 #include "net/KutPodClient.h"
+#include "net/UpdateManager.h"
 
 #ifndef HAVE_KUTPOD
 #include <QVariantList>
@@ -125,6 +126,7 @@ int main(int argc, char *argv[])
     auto *fileHelper     = new FileHelper(&app);
     auto *transcription  = new TranscriptionManager(&app);
     auto *chapterModel   = new ChapterModel(&app);
+    auto *updateManager  = new UpdateManager(&app);
 #ifdef HAVE_KUTPOD
     auto *kutpodClient   = new KutPodClient(&app);
     kutpodClient->restoreSession();
@@ -188,6 +190,7 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty("Transcription", transcription);
     engine.rootContext()->setContextProperty("ChapterModel", chapterModel);
     engine.rootContext()->setContextProperty("KutPod", kutpodClient);
+    engine.rootContext()->setContextProperty("UpdateManager", updateManager);
 #ifdef HAVE_KUTPOD
     engine.rootContext()->setContextProperty("FeatureKutPod", true);
 #else

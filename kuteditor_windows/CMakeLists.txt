@@ -190,6 +190,7 @@ set(SOURCES
 if(HAVE_KUTPOD)
     list(APPEND SOURCES src/net/KutPodClient.cpp)
 endif()
+list(APPEND SOURCES src/net/UpdateManager.cpp)
 
 set(HEADERS
     src/audio/AudioEngine.h
@@ -232,6 +233,7 @@ set(HEADERS
 if(HAVE_KUTPOD)
     list(APPEND HEADERS src/net/KutPodClient.h)
 endif()
+list(APPEND HEADERS src/net/UpdateManager.h)
 
 add_executable(kuteditor ${SOURCES} ${HEADERS})
 
@@ -279,6 +281,7 @@ qt_add_resources(kuteditor "qml_files"
         src/ui/components/TimeDisplay.qml
         src/ui/components/PeakMeter.qml
         src/ui/components/ExportDialog.qml
+        src/ui/components/UpdateDialog.qml
         src/ui/components/Ruler.qml
         src/ui/components/Library.qml
         src/ui/components/Knob.qml

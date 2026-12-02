@@ -2417,6 +2417,14 @@ ApplicationWindow {
         Platform.Menu {
             title: qsTr("Ay&uda")
             Platform.MenuItem {
+                text: qsTr("Buscar actualizaciones…")
+                onTriggered: {
+                    updateDialog.open()
+                    UpdateManager.checkForUpdates(false)
+                }
+            }
+            Platform.MenuSeparator {}
+            Platform.MenuItem {
                 text: qsTr("Acerca de Kut Editor…")
                 onTriggered: aboutDialog.open()
             }
@@ -3541,6 +3549,24 @@ ApplicationWindow {
         lastExportPath:    root.lastExportPath
         onLastExportPathChanged: root.lastExportPath = lastExportPath
         activeLocalPodcast: libraryView.currentPodcast
+    }
+
+    // ---------- Actualizaciones ----------
+    UpdateDialog {
+        id: updateDialog
+    }
+    Connections {
+        target: UpdateManager
+        function onUpdateCheckFinished(available, silent) {
+            if (available && !updateDialog.visible)
+                updateDialog.open()
+        }
+    }
+    Timer {
+        interval: 3000
+        running: true
+        repeat: false
+        onTriggered: UpdateManager.checkForUpdates(true)
     }
 
     // ---------- Publicación en KutPod ----------
