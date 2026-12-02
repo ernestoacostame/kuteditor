@@ -124,8 +124,14 @@ publish_github_release() {
         echo "La Release $tag ya existe. Subiendo/actualizando archivos de dist/..."
         gh release upload "$tag" "${assets[@]}" --clobber -R "$repo"
     else
+        echo "Escribe las notas para la Release $tag (deja vacío y pulsa Enter para generarlas automáticamente):"
+        read -r -p "> " rel_notes
         echo "Creando Release $tag en GitHub..."
-        gh release create "$tag" "${assets[@]}" -R "$repo" --title "KutEditor $tag" --generate-notes
+        if [ -n "$rel_notes" ]; then
+            gh release create "$tag" "${assets[@]}" -R "$repo" --title "KutEditor $tag" --notes "$rel_notes"
+        else
+            gh release create "$tag" "${assets[@]}" -R "$repo" --title "KutEditor $tag" --generate-notes
+        fi
     fi
 }
 
