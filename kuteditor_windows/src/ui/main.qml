@@ -1052,6 +1052,7 @@ ApplicationWindow {
     Shortcut {
         sequence: "Space"
         context: Qt.ApplicationShortcut
+        enabled: !(root.activeFocusItem && root.activeFocusItem.cursorPosition !== undefined)
         onActivated: {
             if (AudioEngine.isPlaying) AudioEngine.stop()
             else if (AudioEngine.isRecording) AudioEngine.stop()
@@ -1074,6 +1075,7 @@ ApplicationWindow {
     Shortcut {
         sequence: "S"
         context: Qt.ApplicationShortcut
+        enabled: !(root.activeFocusItem && root.activeFocusItem.cursorPosition !== undefined)
         onActivated: root.splitAtPlayhead()
     }
     Shortcut {
@@ -1249,6 +1251,7 @@ ApplicationWindow {
     Shortcut {
         sequence: "M"
         context: Qt.ApplicationShortcut
+        enabled: !(root.activeFocusItem && root.activeFocusItem.cursorPosition !== undefined)
         onActivated: {
             if (TrackModel.count > 0)
                 UndoManager.addChapterAtSec(AudioEngine.currentTime)
@@ -1257,8 +1260,57 @@ ApplicationWindow {
     Shortcut {
         sequences: ["SelectAll", "Ctrl+A", "Cmd+A"]
         context: Qt.ApplicationShortcut
-        enabled: TrackModel.count > 0
+        enabled: TrackModel.count > 0 && !(root.activeFocusItem && root.activeFocusItem.cursorPosition !== undefined)
         onActivated: root.selectAllTracks()
+    }
+    function canMergeSelectedClips() {
+        const counts = {}
+        for (let i = 0; i < root.selectedClips.length; i++) {
+            const t = root.selectedClips[i].track
+            counts[t] = (counts[t] || 0) + 1
+            if (counts[t] >= 2) return true
+        }
+        return false
+    }
+    function mergeSelectedClips() {
+        const byTrack = {}
+        for (let i = 0; i < root.selectedClips.length; i++) {
+            const t = root.selectedClips[i].track
+            if (!byTrack[t]) byTrack[t] = []
+            byTrack[t].push(root.selectedClips[i].clip)
+        }
+        const tracks = Object.keys(byTrack).map(Number).sort((a, b) => a - b)
+        let merged = false
+        for (let i = 0; i < tracks.length; i++) {
+            const t = tracks[i]
+            if (byTrack[t].length >= 2) {
+                UndoManager.mergeClips(t, byTrack[t])
+                merged = true
+            }
+        }
+        if (merged) root.clearClipSelection()
+    }
+    function mergeAllTrackClips() {
+        const tracks = root.selectedTracks.length > 0
+            ? root.selectedTracks.slice()
+            : (root.selectedTrack >= 0 ? [root.selectedTrack] : (TrackModel.count === 1 ? [0] : []))
+        if (tracks.length === 0) return
+        for (let i = 0; i < tracks.length; i++) {
+            UndoManager.mergeAllClips(tracks[i])
+        }
+        root.clearClipSelection()
+    }
+    Shortcut {
+        sequence: "Ctrl+J"
+        context: Qt.ApplicationShortcut
+        enabled: root.canMergeSelectedClips()
+        onActivated: root.mergeSelectedClips()
+    }
+    Shortcut {
+        sequence: "Ctrl+Shift+J"
+        context: Qt.ApplicationShortcut
+        enabled: TrackModel.count > 0 && (root.selectedTracks.length > 0 || root.selectedTrack >= 0 || TrackModel.count === 1)
+        onActivated: root.mergeAllTrackClips()
     }
 
     // ---------- Helpers para guardar/cargar ----------
@@ -1754,8 +1806,8 @@ ApplicationWindow {
     Window {
         id: shortcutsDialog
         title: qsTr("Atajos de teclado")
-        width: 500
-        height: 500
+        width: 560
+        height: 580
         flags: Qt.Window
         color: "#22252a"
         palette.window: "#22252a"
@@ -1784,14 +1836,17 @@ ApplicationWindow {
                 }
                 Repeater {
                     model: [
-                        { key: "Espacio", desc: qsTr("Reproducir / Pausar") },
-                        { key: "Ctrl+R", desc: qsTr("Grabar / Detener grabación") },
-                        { key: "Inicio", desc: qsTr("Ir al inicio") },
-                        { key: "Fin",    desc: qsTr("Ir al final") },
+                        { key: qsTr("Espacio"),                   desc: qsTr("Reproducir / Pausar") },
+                        { key: "Ctrl+R",                          desc: qsTr("Grabar / Detener grabación") },
+                        { key: qsTr("Inicio"),                    desc: qsTr("Ir al inicio") },
+                        { key: qsTr("Fin"),                       desc: qsTr("Ir al final") },
+                        { key: qsTr("Izquierda / Derecha"),       desc: qsTr("Mover cursor ±1 s") },
+                        { key: qsTr("Shift+Izquierda / Derecha"), desc: qsTr("Mover cursor ±5 s") },
+                        { key: qsTr("Alt+Izquierda / Derecha"),   desc: qsTr("Mover cursor ±0.1 s") },
                     ]
                     delegate: Row {
                         width: parent.width - 16; spacing: 8
-                        Label { text: modelData.key.replace("Ctrl", root.cmdModifier); color: root.textPri; font.family: "monospace"; font.pixelSize: 11; width: 160 }
+                        Label { text: modelData.key.replace("Ctrl", root.cmdModifier); color: root.textPri; font.family: "monospace"; font.pixelSize: 11; width: 190 }
                         Label { text: modelData.desc; color: root.textSec; font.pixelSize: 11 }
                     }
                 }
@@ -1804,21 +1859,24 @@ ApplicationWindow {
                 }
                 Repeater {
                     model: [
-                        { key: "S",           desc: qsTr("Dividir clip en el cursor") },
-                        { key: "Supr / ⌫",   desc: qsTr("Eliminar selección") },
-                        { key: "Escape",      desc: qsTr("Quitar selección") },
-                        { key: "Ctrl+Z",      desc: qsTr("Deshacer") },
-                        { key: "Ctrl+Shift+Z", desc: qsTr("Rehacer") },
-                        { key: "Ctrl+C",      desc: qsTr("Copiar clips seleccionados") },
-                        { key: "Ctrl+X",      desc: qsTr("Cortar clips seleccionados") },
-                        { key: "Ctrl+V",      desc: qsTr("Pegar clips") },
-                        { key: "Ctrl+D",      desc: qsTr("Duplicar clips seleccionados") },
-                        { key: "Ctrl+Shift+N", desc: qsTr("Normalización dinámica de la pista seleccionada (o todas)") },
-                        { key: "M",           desc: qsTr("Añadir marcador de capítulo en el cursor") },
+                        { key: "S",                    desc: qsTr("Dividir clip en el cursor") },
+                        { key: qsTr("Supr / ⌫"),       desc: qsTr("Eliminar selección") },
+                        { key: "Escape",               desc: qsTr("Quitar selección") },
+                        { key: "Ctrl+A",               desc: qsTr("Seleccionar todas las pistas") },
+                        { key: "Ctrl+Z",               desc: qsTr("Deshacer") },
+                        { key: "Ctrl+Shift+Z",         desc: qsTr("Rehacer") },
+                        { key: "Ctrl+C",               desc: qsTr("Copiar clips seleccionados") },
+                        { key: "Ctrl+X",               desc: qsTr("Cortar clips seleccionados") },
+                        { key: "Ctrl+V",               desc: qsTr("Pegar clips") },
+                        { key: "Ctrl+D",               desc: qsTr("Duplicar clips seleccionados") },
+                        { key: "Ctrl+J",               desc: qsTr("Unir clips seleccionados de la pista") },
+                        { key: "Ctrl+Shift+J",         desc: qsTr("Unir todos los clips de la pista") },
+                        { key: "Ctrl+Shift+N",         desc: qsTr("Normalización dinámica de la pista seleccionada (o todas)") },
+                        { key: "M",                    desc: qsTr("Añadir marcador de capítulo en el cursor") },
                     ]
                     delegate: Row {
                         width: parent.width - 16; spacing: 8
-                        Label { text: modelData.key.replace("Ctrl", root.cmdModifier); color: root.textPri; font.family: "monospace"; font.pixelSize: 11; width: 160 }
+                        Label { text: modelData.key.replace("Ctrl", root.cmdModifier); color: root.textPri; font.family: "monospace"; font.pixelSize: 11; width: 190 }
                         Label { text: modelData.desc; color: root.textSec; font.pixelSize: 11 }
                     }
                 }
@@ -1840,7 +1898,7 @@ ApplicationWindow {
                     ]
                     delegate: Row {
                         width: parent.width - 16; spacing: 8
-                        Label { text: modelData.key.replace("Ctrl", root.cmdModifier); color: root.textPri; font.family: "monospace"; font.pixelSize: 11; width: 160 }
+                        Label { text: modelData.key.replace("Ctrl", root.cmdModifier); color: root.textPri; font.family: "monospace"; font.pixelSize: 11; width: 190 }
                         Label { text: modelData.desc; color: root.textSec; font.pixelSize: 11 }
                     }
                 }
@@ -1853,15 +1911,15 @@ ApplicationWindow {
                 }
                 Repeater {
                     model: [
-                        { key: "Ctrl++",       desc: qsTr("Zoom in") },
-                        { key: "Ctrl+-",       desc: qsTr("Zoom out") },
-                        { key: "Ctrl+0",       desc: qsTr("Ajustar zoom al contenido") },
-                        { key: "Ctrl+Rueda",   desc: qsTr("Zoom centrado en el cursor") },
-                        { key: "Rueda",        desc: qsTr("Scroll horizontal") },
+                        { key: "Ctrl++",             desc: qsTr("Zoom in") },
+                        { key: "Ctrl+-",             desc: qsTr("Zoom out") },
+                        { key: "Ctrl+0",             desc: qsTr("Ajustar zoom al contenido") },
+                        { key: qsTr("Ctrl+Rueda"),   desc: qsTr("Zoom centrado en el cursor") },
+                        { key: qsTr("Rueda"),        desc: qsTr("Scroll horizontal") },
                     ]
                     delegate: Row {
                         width: parent.width - 16; spacing: 8
-                        Label { text: modelData.key.replace("Ctrl", root.cmdModifier); color: root.textPri; font.family: "monospace"; font.pixelSize: 11; width: 160 }
+                        Label { text: modelData.key.replace("Ctrl", root.cmdModifier); color: root.textPri; font.family: "monospace"; font.pixelSize: 11; width: 190 }
                         Label { text: modelData.desc; color: root.textSec; font.pixelSize: 11 }
                     }
                 }
@@ -1874,13 +1932,13 @@ ApplicationWindow {
                 }
                 Repeater {
                     model: [
-                        { key: "Alt+Click",       desc: qsTr("Añadir nodo de envolvente en clip") },
-                        { key: "Alt+Click nodo",  desc: qsTr("Eliminar nodo de envolvente") },
-                        { key: "Shift+Arrastre",  desc: qsTr("Seleccionar región en pista") },
+                        { key: "Alt+Click",              desc: qsTr("Añadir nodo de envolvente en clip") },
+                        { key: qsTr("Alt+Click nodo"),   desc: qsTr("Eliminar nodo de envolvente") },
+                        { key: qsTr("Shift+Arrastre"),   desc: qsTr("Seleccionar región en pista") },
                     ]
                     delegate: Row {
                         width: parent.width - 16; spacing: 8
-                        Label { text: modelData.key.replace("Ctrl", root.cmdModifier); color: root.textPri; font.family: "monospace"; font.pixelSize: 11; width: 160 }
+                        Label { text: modelData.key.replace("Ctrl", root.cmdModifier); color: root.textPri; font.family: "monospace"; font.pixelSize: 11; width: 190 }
                         Label { text: modelData.desc; color: root.textSec; font.pixelSize: 11 }
                     }
                 }

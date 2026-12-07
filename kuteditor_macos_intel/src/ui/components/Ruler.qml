@@ -115,15 +115,20 @@ Rectangle {
                 return 600
             }
 
+            readonly property int firstIdx: {
+                const startSec = Math.max(0, appRoot.viewXToSec(0))
+                return Math.floor(startSec / majorInterval)
+            }
+            readonly property int lastIdx: {
+                const endSec = Math.max(0, appRoot.viewXToSec(rulerArea.width))
+                return Math.ceil(endSec / majorInterval)
+            }
+
             Repeater {
-                model: {
-                    const total = rulerArea.displayDuration
-                    const n = Math.ceil(total / marks.majorInterval) + 1
-                    return n
-                }
+                model: Math.max(0, marks.lastIdx - marks.firstIdx + 1)
                 delegate: Item {
                     required property int index
-                    property real tSec: index * marks.majorInterval
+                    property real tSec: (marks.firstIdx + index) * marks.majorInterval
                     x: appRoot.secToViewX(tSec)
                     width: 1
                     anchors.top: parent.top

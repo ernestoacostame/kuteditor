@@ -1448,17 +1448,17 @@ podcast cover</translation>
 <context>
     <name>Ruler</name>
     <message>
-        <location filename="../src/ui/components/Ruler.qml" line="234" />
+        <location filename="../src/ui/components/Ruler.qml" line="239" />
         <source>Añadir capítulo aquí</source>
         <translation>Add chapter here</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/Ruler.qml" line="244" />
+        <location filename="../src/ui/components/Ruler.qml" line="249" />
         <source>Añadir capítulo en cursor</source>
         <translation>Add chapter at playhead</translation>
     </message>
     <message>
-        <location filename="../src/ui/components/Ruler.qml" line="251" />
+        <location filename="../src/ui/components/Ruler.qml" line="256" />
         <source>Editor de capítulos…</source>
         <translation>Chapter editor…</translation>
     </message>
@@ -2712,32 +2712,32 @@ or compile it from source with -DGGML_VULKAN=ON</translation>
 <context>
     <name>main</name>
     <message>
-        <location filename="../src/ui/main.qml" line="3407" />
+        <location filename="../src/ui/main.qml" line="3465" />
         <source>%1 efectos master activos — click para ver</source>
         <translation>%1 active master effects — click to view</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="3947" />
+        <location filename="../src/ui/main.qml" line="4005" />
         <source>%1 regiones de silencio procesadas.</source>
         <translation>%1 silence regions processed.</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2238" />
+        <location filename="../src/ui/main.qml" line="2296" />
         <source>&amp;Archivo</source>
         <translation>&amp;File</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2300" />
+        <location filename="../src/ui/main.qml" line="2358" />
         <source>&amp;Editar</source>
         <translation>&amp;Edit</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2194" />
+        <location filename="../src/ui/main.qml" line="2252" />
         <source>(usa ~/Documents)</source>
         <translation>(uses ~/Documents)</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2480" />
+        <location filename="../src/ui/main.qml" line="2538" />
         <source>Abrir Proyecto (%1+O)</source>
         <translation>Open Project (%1+O)</translation>
     </message>
@@ -2746,19 +2746,19 @@ or compile it from source with -DGGML_VULKAN=ON</translation>
         <translation type="vanished">Open Project (Ctrl+O)</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="1319" />
-        <location filename="../src/ui/main.qml" line="1835" />
+        <location filename="../src/ui/main.qml" line="1371" />
+        <location filename="../src/ui/main.qml" line="1893" />
         <source>Abrir proyecto</source>
         <translation>Open project</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2244" />
+        <location filename="../src/ui/main.qml" line="2302" />
         <source>Abrir proyecto…</source>
         <translation>Open project…</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="1574" />
-        <location filename="../src/ui/main.qml" line="1609" />
+        <location filename="../src/ui/main.qml" line="1626" />
+        <location filename="../src/ui/main.qml" line="1661" />
         <source>Aceptar</source>
         <translation>OK</translation>
     </message>
@@ -2768,62 +2768,62 @@ or compile it from source with -DGGML_VULKAN=ON</translation>
         <translation>About Kut Editor</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2428" />
+        <location filename="../src/ui/main.qml" line="2486" />
         <source>Acerca de Kut Editor…</source>
         <translation>About Kut Editor…</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="1465" />
+        <location filename="../src/ui/main.qml" line="1517" />
         <source>Ajustar Fade In</source>
         <translation>Adjust Fade In</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="1465" />
+        <location filename="../src/ui/main.qml" line="1517" />
         <source>Ajustar Fade Out</source>
         <translation>Adjust Fade Out</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="1858" />
+        <location filename="../src/ui/main.qml" line="1916" />
         <source>Ajustar zoom al contenido</source>
         <translation>Zoom to fit project</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="1671" />
+        <location filename="../src/ui/main.qml" line="1723" />
         <source>Alta</source>
         <translation>High</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2026" />
+        <location filename="../src/ui/main.qml" line="2084" />
         <source>Analiza LUFS por clip (EBU R128) al parar la grabación y ajusta cada clip al nivel objetivo. Incluye limitador de picos (-1 dBTP) para evitar saturación.</source>
         <translation>Analyzes per-clip LUFS (EBU R128) when recording stops and adjusts each clip to target level. Includes peak limiter (-1 dBTP) to avoid clipping.</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="1705" />
+        <location filename="../src/ui/main.qml" line="1757" />
         <source>Aplicar De-Clicker</source>
         <translation>Apply De-Clicker</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="4266" />
+        <location filename="../src/ui/main.qml" line="4324" />
         <source>Aplicar Noise Reduction</source>
         <translation>Apply Noise Reduction</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="3269" />
+        <location filename="../src/ui/main.qml" line="3327" />
         <source>Arma al menos una pista</source>
         <translation>Arm at least one track</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="1756" />
+        <location filename="../src/ui/main.qml" line="1808" />
         <source>Atajos de teclado</source>
         <translation>Keyboard shortcuts</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2290" />
+        <location filename="../src/ui/main.qml" line="2348" />
         <source>Atajos de teclado…</source>
         <translation>Keyboard shortcuts…</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="1380" />
+        <location filename="../src/ui/main.qml" line="1432" />
         <source>Audio (*.wav *.mp3 *.flac *.ogg *.opus *.m4a *.aac)</source>
         <translation>Audio (*.wav *.mp3 *.flac *.ogg *.opus *.m4a *.aac)</translation>
     </message>
@@ -2832,93 +2832,93 @@ or compile it from source with -DGGML_VULKAN=ON</translation>
         <translation type="vanished">Audio (*.wav *.mp3 *.flac *.ogg *.opus *.m4a *.aac);;All Files (*)</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="3862" />
+        <location filename="../src/ui/main.qml" line="3920" />
         <source>Auto-Gain</source>
         <translation>Auto-Gain</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="3486" />
+        <location filename="../src/ui/main.qml" line="3544" />
         <source>Auto-duck…</source>
         <translation>Auto-duck…</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2366" />
-        <location filename="../src/ui/main.qml" line="3480" />
+        <location filename="../src/ui/main.qml" line="2424" />
+        <location filename="../src/ui/main.qml" line="3538" />
         <source>Auto-gain…</source>
         <translation>Auto-gain…</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2382" />
+        <location filename="../src/ui/main.qml" line="2440" />
         <source>Auto-transcribir al mostrar manuscrito</source>
         <translation>Auto-transcribe when showing transcript</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="4443" />
+        <location filename="../src/ui/main.qml" line="4501" />
         <source>Autoduck</source>
         <translation>Autoduck</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2367" />
+        <location filename="../src/ui/main.qml" line="2425" />
         <source>Autoduck…</source>
         <translation>Autoduck…</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2365" />
+        <location filename="../src/ui/main.qml" line="2423" />
         <source>Automatización</source>
         <translation>Automation</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="1976" />
+        <location filename="../src/ui/main.qml" line="2034" />
         <source>Automático (según el sistema)</source>
         <translation>Automatic (system language)</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2418" />
+        <location filename="../src/ui/main.qml" line="2476" />
         <source>Ay&amp;uda</source>
         <translation>&amp;Help</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2400" />
+        <location filename="../src/ui/main.qml" line="2458" />
         <source>Añadir capítulo en cursor</source>
         <translation>Add chapter at playhead</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="1817" />
+        <location filename="../src/ui/main.qml" line="1875" />
         <source>Añadir marcador de capítulo en el cursor</source>
         <translation>Add chapter marker at playhead</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="1877" />
+        <location filename="../src/ui/main.qml" line="1935" />
         <source>Añadir nodo de envolvente en clip</source>
         <translation>Add envelope node to clip</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="1838" />
+        <location filename="../src/ui/main.qml" line="1896" />
         <source>Añadir pista</source>
         <translation>Add track</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="1671" />
+        <location filename="../src/ui/main.qml" line="1723" />
         <source>Baja</source>
         <translation>Low</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2273" />
+        <location filename="../src/ui/main.qml" line="2331" />
         <source>Biblioteca de podcasts</source>
         <translation>Podcast library</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2160" />
+        <location filename="../src/ui/main.qml" line="2218" />
         <source>Bit depth (WAV):</source>
         <translation>Bit depth (WAV):</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2420" />
+        <location filename="../src/ui/main.qml" line="2478" />
         <source>Buscar actualizaciones…</source>
         <translation>Check for updates…</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="1415" />
+        <location filename="../src/ui/main.qml" line="1467" />
         <source>Cambios sin guardar</source>
         <translation>Unsaved changes</translation>
     </message>
@@ -2928,46 +2928,46 @@ or compile it from source with -DGGML_VULKAN=ON</translation>
         <translation>Cancel</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2393" />
+        <location filename="../src/ui/main.qml" line="2451" />
         <source>Capítulos</source>
         <translation>Chapters</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2184" />
+        <location filename="../src/ui/main.qml" line="2242" />
         <source>Carpeta de proyectos:</source>
         <translation>Projects folder:</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2230" />
+        <location filename="../src/ui/main.qml" line="2288" />
         <source>Carpeta por defecto para proyectos</source>
         <translation>Default folder for projects</translation>
     </message>
     <message>
         <location filename="../src/ui/main.qml" line="260" />
-        <location filename="../src/ui/main.qml" line="1742" />
-        <location filename="../src/ui/main.qml" line="4292" />
+        <location filename="../src/ui/main.qml" line="1794" />
+        <location filename="../src/ui/main.qml" line="4350" />
         <source>Cerrar</source>
         <translation>Close</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="4182" />
+        <location filename="../src/ui/main.qml" line="4240" />
         <source>Clip:</source>
         <translation>Clip:</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="4575" />
-        <location filename="../src/ui/main.qml" line="4760" />
+        <location filename="../src/ui/main.qml" line="4633" />
+        <location filename="../src/ui/main.qml" line="4818" />
         <source>Compresor</source>
         <translation>Compressor</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2359" />
-        <location filename="../src/ui/main.qml" line="3467" />
+        <location filename="../src/ui/main.qml" line="2417" />
+        <location filename="../src/ui/main.qml" line="3525" />
         <source>Compresor…</source>
         <translation>Compressor…</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2492" />
+        <location filename="../src/ui/main.qml" line="2550" />
         <source>Copiar (%1+C)</source>
         <translation>Copy (%1+C)</translation>
     </message>
@@ -2976,59 +2976,59 @@ or compile it from source with -DGGML_VULKAN=ON</translation>
         <translation type="vanished">Copy (Ctrl+C)</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="1812" />
+        <location filename="../src/ui/main.qml" line="1868" />
         <source>Copiar clips seleccionados</source>
         <translation>Copy selected clips</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2313" />
+        <location filename="../src/ui/main.qml" line="2371" />
         <source>Copiar pistas / clips seleccionados</source>
         <translation>Copy selected tracks / clips</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2489" />
+        <location filename="../src/ui/main.qml" line="2547" />
         <source>Cortar</source>
         <translation>Cut</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="1813" />
+        <location filename="../src/ui/main.qml" line="1869" />
         <source>Cortar clips seleccionados</source>
         <translation>Cut selected clips</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="1639" />
+        <location filename="../src/ui/main.qml" line="1691" />
         <source>De-Clicker Heurístico</source>
         <translation>Heuristic De-Clicker</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="1724" />
+        <location filename="../src/ui/main.qml" line="1776" />
         <source>De-Clicker completado: se repararon %1 clics en el rango seleccionado.</source>
         <translation>De-Clicker completed: %1 clicks repaired in selected range.</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="3810" />
+        <location filename="../src/ui/main.qml" line="3868" />
         <source>De-esser</source>
         <translation>De-esser</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2352" />
-        <location filename="../src/ui/main.qml" line="3454" />
+        <location filename="../src/ui/main.qml" line="2410" />
+        <location filename="../src/ui/main.qml" line="3512" />
         <source>De-esser…</source>
         <translation>De-esser…</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="4324" />
-        <location filename="../src/ui/main.qml" line="4340" />
+        <location filename="../src/ui/main.qml" line="4382" />
+        <location filename="../src/ui/main.qml" line="4398" />
         <source>Deep Denoise</source>
         <translation>Deep Denoise</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2350" />
+        <location filename="../src/ui/main.qml" line="2408" />
         <source>Deep Denoise (AI)…</source>
         <translation>Deep Denoise (AI)…</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="3448" />
+        <location filename="../src/ui/main.qml" line="3506" />
         <source>Deep Denoise…</source>
         <translation>Deep Denoise…</translation>
     </message>
@@ -3038,18 +3038,18 @@ or compile it from source with -DGGML_VULKAN=ON</translation>
         <translation>Discard</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="4895" />
+        <location filename="../src/ui/main.qml" line="4953" />
         <source>Descartar copia</source>
         <translation>Discard backup</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="1810" />
-        <location filename="../src/ui/main.qml" line="2302" />
+        <location filename="../src/ui/main.qml" line="1866" />
+        <location filename="../src/ui/main.qml" line="2360" />
         <source>Deshacer</source>
         <translation>Undo</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2527" />
+        <location filename="../src/ui/main.qml" line="2585" />
         <source>Deshacer: %1 (%2+Z)</source>
         <translation>Undo: %1 (%2+Z)</translation>
     </message>
@@ -3058,74 +3058,74 @@ or compile it from source with -DGGML_VULKAN=ON</translation>
         <translation type="vanished">Undo: %1 (Ctrl+Z)</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="3259" />
+        <location filename="../src/ui/main.qml" line="3317" />
         <source>Detener</source>
         <translation>Stop</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2108" />
+        <location filename="../src/ui/main.qml" line="2166" />
         <source>Devolver el cursor a la posición de inicio al detener la reproducción</source>
         <translation>Return playhead to start position on stop</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2358" />
+        <location filename="../src/ui/main.qml" line="2416" />
         <source>Dinámica</source>
         <translation>Dynamics</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2635" />
+        <location filename="../src/ui/main.qml" line="2693" />
         <source>Dispositivo de salida</source>
         <translation>Output device</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="1807" />
+        <location filename="../src/ui/main.qml" line="1862" />
         <source>Dividir clip en el cursor</source>
         <translation>Split clip at playhead</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="1815" />
-        <location filename="../src/ui/main.qml" line="2323" />
+        <location filename="../src/ui/main.qml" line="1871" />
+        <location filename="../src/ui/main.qml" line="2381" />
         <source>Duplicar clips seleccionados</source>
         <translation>Duplicate selected clips</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="1498" />
+        <location filename="../src/ui/main.qml" line="1550" />
         <source>Duración del Fade In (segundos):</source>
         <translation>Fade In duration (seconds):</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="1499" />
+        <location filename="../src/ui/main.qml" line="1551" />
         <source>Duración del Fade Out (segundos):</source>
         <translation>Fade Out duration (seconds):</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2329" />
+        <location filename="../src/ui/main.qml" line="2387" />
         <source>E&amp;fectos</source>
         <translation>&amp;Effects</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2083" />
+        <location filename="../src/ui/main.qml" line="2141" />
         <source>EDICIÓN</source>
         <translation>EDITING</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2122" />
+        <location filename="../src/ui/main.qml" line="2180" />
         <source>EXPORTACIÓN / PROYECTO</source>
         <translation>EXPORT / PROJECT</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="4463" />
+        <location filename="../src/ui/main.qml" line="4521" />
         <source>Ecualizador</source>
         <translation>Equalizer</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2344" />
-        <location filename="../src/ui/main.qml" line="3435" />
+        <location filename="../src/ui/main.qml" line="2402" />
+        <location filename="../src/ui/main.qml" line="3493" />
         <source>Ecualizador…</source>
         <translation>Equalizer…</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="1801" />
+        <location filename="../src/ui/main.qml" line="1856" />
         <source>Edición</source>
         <translation>Editing</translation>
     </message>
@@ -3134,7 +3134,7 @@ or compile it from source with -DGGML_VULKAN=ON</translation>
         <translation type="vanished">Standalone chapter editor…</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2395" />
+        <location filename="../src/ui/main.qml" line="2453" />
         <source>Editor de capítulos…</source>
         <translation>Chapter editor…</translation>
     </message>
@@ -3144,12 +3144,12 @@ or compile it from source with -DGGML_VULKAN=ON</translation>
         <translation>Multitrack podcast editor</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="4274" />
+        <location filename="../src/ui/main.qml" line="4332" />
         <source>Efecto aplicado correctamente.</source>
         <translation>Effect applied successfully.</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="3408" />
+        <location filename="../src/ui/main.qml" line="3466" />
         <source>Efectos master — click para abrir</source>
         <translation>Master effects — click to open</translation>
     </message>
@@ -3161,159 +3161,159 @@ or compile it from source with -DGGML_VULKAN=ON</translation>
 Do you want to save before exiting?</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="1428" />
+        <location filename="../src/ui/main.qml" line="1480" />
         <source>El proyecto tiene cambios sin guardar. ¿Qué hacemos?</source>
         <translation>The project has unsaved changes. What should we do?</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2207" />
+        <location filename="../src/ui/main.qml" line="2265" />
         <source>Elegir…</source>
         <translation>Choose…</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="1617" />
+        <location filename="../src/ui/main.qml" line="1669" />
         <source>Eliminar clics (De-Clicker)</source>
         <translation>Remove clicks (De-Clicker)</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2516" />
+        <location filename="../src/ui/main.qml" line="2574" />
         <source>Eliminar espacios en pista %1</source>
         <translation>Remove gaps in track %1</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2514" />
+        <location filename="../src/ui/main.qml" line="2572" />
         <source>Eliminar espacios en pistas seleccionadas</source>
         <translation>Remove gaps in selected tracks</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2517" />
+        <location filename="../src/ui/main.qml" line="2575" />
         <source>Eliminar espacios en todas las pistas</source>
         <translation>Remove gaps in all tracks</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="1878" />
+        <location filename="../src/ui/main.qml" line="1936" />
         <source>Eliminar nodo de envolvente</source>
         <translation>Delete envelope node</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="3093" />
+        <location filename="../src/ui/main.qml" line="3151" />
         <source>Eliminar pista</source>
         <translation>Delete track</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="3093" />
+        <location filename="../src/ui/main.qml" line="3151" />
         <source>Eliminar pistas</source>
         <translation>Delete tracks</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="1808" />
+        <location filename="../src/ui/main.qml" line="1863" />
         <source>Eliminar selección</source>
         <translation>Delete selection</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2405" />
+        <location filename="../src/ui/main.qml" line="2463" />
         <source>Eliminar todos los capítulos</source>
         <translation>Delete all chapters</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="1547" />
+        <location filename="../src/ui/main.qml" line="1599" />
         <source>Error</source>
         <translation>Error</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="4274" />
+        <location filename="../src/ui/main.qml" line="4332" />
         <source>Error al aplicar.</source>
         <translation>Error applying.</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="4200" />
+        <location filename="../src/ui/main.qml" line="4258" />
         <source>Error al capturar.</source>
         <translation>Error capturing.</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="3158" />
+        <location filename="../src/ui/main.qml" line="3216" />
         <source>Esta pista ya tiene una transcripción generada.</source>
         <translation>This track already has a generated transcript.</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="3836" />
+        <location filename="../src/ui/main.qml" line="3894" />
         <source>Expander</source>
         <translation>Expander</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2360" />
+        <location filename="../src/ui/main.qml" line="2418" />
         <source>Expander…</source>
         <translation>Expander…</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2483" />
+        <location filename="../src/ui/main.qml" line="2541" />
         <source>Exportar Audio</source>
         <translation>Export Audio</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="1401" />
+        <location filename="../src/ui/main.qml" line="1453" />
         <source>Exportar capítulos JSON</source>
         <translation>Export JSON chapters</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2411" />
+        <location filename="../src/ui/main.qml" line="2469" />
         <source>Exportar capítulos JSON (Podcasting 2.0)</source>
         <translation>Export JSON chapters (Podcasting 2.0)</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2267" />
+        <location filename="../src/ui/main.qml" line="2325" />
         <source>Exportar episodio…</source>
         <translation>Export episode…</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="3392" />
+        <location filename="../src/ui/main.qml" line="3450" />
         <source>FX</source>
         <translation>FX</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="3391" />
+        <location filename="../src/ui/main.qml" line="3449" />
         <source>FX %1</source>
         <translation>FX %1</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="3788" />
+        <location filename="../src/ui/main.qml" line="3846" />
         <source>Filtro Notch</source>
         <translation>Notch Filter</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="3886" />
+        <location filename="../src/ui/main.qml" line="3944" />
         <source>Filtro Paso Alto</source>
         <translation>High Pass Filter</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="3769" />
+        <location filename="../src/ui/main.qml" line="3827" />
         <source>Filtro Paso Bajo</source>
         <translation>Low Pass Filter</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2343" />
+        <location filename="../src/ui/main.qml" line="2401" />
         <source>Filtro notch…</source>
         <translation>Notch filter…</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2341" />
-        <location filename="../src/ui/main.qml" line="3423" />
+        <location filename="../src/ui/main.qml" line="2399" />
+        <location filename="../src/ui/main.qml" line="3481" />
         <source>Filtro paso alto…</source>
         <translation>High pass filter…</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2342" />
-        <location filename="../src/ui/main.qml" line="3429" />
+        <location filename="../src/ui/main.qml" line="2400" />
+        <location filename="../src/ui/main.qml" line="3487" />
         <source>Filtro paso bajo…</source>
         <translation>Low pass filter…</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2340" />
+        <location filename="../src/ui/main.qml" line="2398" />
         <source>Filtros</source>
         <translation>Filters</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="3269" />
+        <location filename="../src/ui/main.qml" line="3327" />
         <source>Grabar (%1+R)</source>
         <translation>Record (%1+R)</translation>
     </message>
@@ -3322,18 +3322,18 @@ Do you want to save before exiting?</translation>
         <translation type="vanished">Record (Ctrl+R)</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="1788" />
+        <location filename="../src/ui/main.qml" line="1840" />
         <source>Grabar / Detener grabación</source>
         <translation>Record / Stop recording</translation>
     </message>
     <message>
         <location filename="../src/ui/main.qml" line="104" />
-        <location filename="../src/ui/main.qml" line="2254" />
+        <location filename="../src/ui/main.qml" line="2312" />
         <source>Guardar</source>
         <translation>Save</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2481" />
+        <location filename="../src/ui/main.qml" line="2539" />
         <source>Guardar Proyecto (%1+S)</source>
         <translation>Save Project (%1+S)</translation>
     </message>
@@ -3347,58 +3347,58 @@ Do you want to save before exiting?</translation>
         <translation>Save changes</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="1837" />
-        <location filename="../src/ui/main.qml" line="2258" />
+        <location filename="../src/ui/main.qml" line="1895" />
+        <location filename="../src/ui/main.qml" line="2316" />
         <source>Guardar como…</source>
         <translation>Save as…</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="1836" />
+        <location filename="../src/ui/main.qml" line="1894" />
         <source>Guardar proyecto</source>
         <translation>Save project</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="1338" />
+        <location filename="../src/ui/main.qml" line="1390" />
         <source>Guardar proyecto como</source>
         <translation>Save project as</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2371" />
+        <location filename="../src/ui/main.qml" line="2429" />
         <source>He&amp;rramientas</source>
         <translation>&amp;Tools</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="1950" />
+        <location filename="../src/ui/main.qml" line="2008" />
         <source>IDIOMA / LANGUAGE</source>
         <translation>LANGUAGE / IDIOMA</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="1968" />
+        <location filename="../src/ui/main.qml" line="2026" />
         <source>Idioma de la aplicación:</source>
         <translation>Application language:</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2482" />
+        <location filename="../src/ui/main.qml" line="2540" />
         <source>Importar Audio</source>
         <translation>Import Audio</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="1378" />
+        <location filename="../src/ui/main.qml" line="1430" />
         <source>Importar audio</source>
         <translation>Import audio</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2263" />
+        <location filename="../src/ui/main.qml" line="2321" />
         <source>Importar audio…</source>
         <translation>Import audio…</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="1582" />
+        <location filename="../src/ui/main.qml" line="1634" />
         <source>Información</source>
         <translation>Information</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2476" />
+        <location filename="../src/ui/main.qml" line="2534" />
         <source>Insertar Pista (%1+Enter)</source>
         <translation>Insert Track (%1+Enter)</translation>
     </message>
@@ -3407,38 +3407,38 @@ Do you want to save before exiting?</translation>
         <translation type="vanished">Insert Track (Ctrl+Enter)</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="3633" />
-        <location filename="../src/ui/main.qml" line="3668" />
+        <location filename="../src/ui/main.qml" line="3691" />
+        <location filename="../src/ui/main.qml" line="3726" />
         <source>Inversión de Fase</source>
         <translation>Phase Invert</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2334" />
+        <location filename="../src/ui/main.qml" line="2392" />
         <source>Inversión de fase…</source>
         <translation>Phase invert…</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="3720" />
+        <location filename="../src/ui/main.qml" line="3778" />
         <source>Invierte la polaridad de los canales seleccionados. Útil para corregir problemas de fase en grabaciones multi-micrófono.</source>
         <translation>Inverts the polarity of selected channels. Useful for correcting phase issues in multi-mic recordings.</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="1790" />
+        <location filename="../src/ui/main.qml" line="1842" />
         <source>Ir al final</source>
         <translation>Go to end</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="3298" />
+        <location filename="../src/ui/main.qml" line="3356" />
         <source>Ir al final (End)</source>
         <translation>Go to end (End)</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="1789" />
+        <location filename="../src/ui/main.qml" line="1841" />
         <source>Ir al inicio</source>
         <translation>Go to start</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="3222" />
+        <location filename="../src/ui/main.qml" line="3280" />
         <source>Ir al inicio (Home)</source>
         <translation>Go to start (Home)</translation>
     </message>
@@ -3448,86 +3448,86 @@ Do you want to save before exiting?</translation>
         <translation>Kut Editor — Library</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="3680" />
+        <location filename="../src/ui/main.qml" line="3738" />
         <source>L Normal</source>
         <translation>L Normal</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="4488" />
+        <location filename="../src/ui/main.qml" line="4546" />
         <source>Limitador Master</source>
         <translation>Master Limiter</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2361" />
-        <location filename="../src/ui/main.qml" line="3473" />
+        <location filename="../src/ui/main.qml" line="2419" />
+        <location filename="../src/ui/main.qml" line="3531" />
         <source>Limitador…</source>
         <translation>Limiter…</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2502" />
+        <location filename="../src/ui/main.qml" line="2560" />
         <source>Limpiar Pista</source>
         <translation>Clear Track</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2501" />
+        <location filename="../src/ui/main.qml" line="2559" />
         <source>Limpiar pistas seleccionadas</source>
         <translation>Clear selected tracks</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="1671" />
+        <location filename="../src/ui/main.qml" line="1723" />
         <source>Media</source>
         <translation>Medium</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2099" />
+        <location filename="../src/ui/main.qml" line="2157" />
         <source>Modo ripple por defecto (imán activado al iniciar)</source>
         <translation>Default ripple mode (magnet enabled on startup)</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="3731" />
+        <location filename="../src/ui/main.qml" line="3789" />
         <source>Mono Mixer</source>
         <translation>Mono Mixer</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2335" />
+        <location filename="../src/ui/main.qml" line="2393" />
         <source>Mono mixer…</source>
         <translation>Mono mixer…</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2388" />
+        <location filename="../src/ui/main.qml" line="2446" />
         <source>Mostrar Manuscrito</source>
         <translation>Show Transcript</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2000" />
+        <location filename="../src/ui/main.qml" line="2058" />
         <source>NORMALIZACIÓN DINÁMICA</source>
         <translation>DYNAMIC NORMALIZATION</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2527" />
+        <location filename="../src/ui/main.qml" line="2585" />
         <source>Nada que deshacer</source>
         <translation>Nothing to undo</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2530" />
+        <location filename="../src/ui/main.qml" line="2588" />
         <source>Nada que rehacer</source>
         <translation>Nothing to redo</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="4888" />
+        <location filename="../src/ui/main.qml" line="4946" />
         <source>No ahora</source>
         <translation>Not now</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2714" />
+        <location filename="../src/ui/main.qml" line="2772" />
         <source>No hay pistas.
 Pulsa «+ Añadir pista» o arrastra un archivo de audio aquí.</source>
         <translation>No tracks.
 Press «+ Add track» or drag an audio file here.</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="3967" />
-        <location filename="../src/ui/main.qml" line="3991" />
+        <location filename="../src/ui/main.qml" line="4025" />
+        <location filename="../src/ui/main.qml" line="4049" />
         <source>Noise Reduction</source>
         <translation>Noise Reduction</translation>
     </message>
@@ -3536,8 +3536,8 @@ Press «+ Add track» or drag an audio file here.</translation>
         <translation type="vanished">Noise Reduction (Advanced)</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2349" />
-        <location filename="../src/ui/main.qml" line="3442" />
+        <location filename="../src/ui/main.qml" line="2407" />
+        <location filename="../src/ui/main.qml" line="3500" />
         <source>Noise Reduction (Spectral)…</source>
         <translation>Noise Reduction (Spectral)…</translation>
     </message>
@@ -3546,17 +3546,17 @@ Press «+ Add track» or drag an audio file here.</translation>
         <translation type="vanished">Noise Reduction — Spectral Subtraction</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2017" />
+        <location filename="../src/ui/main.qml" line="2075" />
         <source>Normalización automática y dinámica</source>
         <translation>Automatic dynamic normalization</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="1816" />
+        <location filename="../src/ui/main.qml" line="1874" />
         <source>Normalización dinámica de la pista seleccionada (o todas)</source>
         <translation>Dynamic normalization of selected track (or all)</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2479" />
+        <location filename="../src/ui/main.qml" line="2537" />
         <source>Nuevo Proyecto (%1+N)</source>
         <translation>New Project (%1+N)</translation>
     </message>
@@ -3565,18 +3565,18 @@ Press «+ Add track» or drag an audio file here.</translation>
         <translation type="vanished">New Project (Ctrl+N)</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="1834" />
-        <location filename="../src/ui/main.qml" line="2240" />
+        <location filename="../src/ui/main.qml" line="1892" />
+        <location filename="../src/ui/main.qml" line="2298" />
         <source>Nuevo proyecto</source>
         <translation>New project</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="3651" />
+        <location filename="../src/ui/main.qml" line="3709" />
         <source>OFF</source>
         <translation>OFF</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="3651" />
+        <location filename="../src/ui/main.qml" line="3709" />
         <source>ON</source>
         <translation>ON</translation>
     </message>
@@ -3585,7 +3585,7 @@ Press «+ Add track» or drag an audio file here.</translation>
         <translation type="vanished">Get noise profile</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2388" />
+        <location filename="../src/ui/main.qml" line="2446" />
         <source>Ocultar Manuscrito</source>
         <translation>Hide Transcript</translation>
     </message>
@@ -3595,22 +3595,22 @@ Press «+ Add track» or drag an audio file here.</translation>
         <translation>Build options</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="4165" />
+        <location filename="../src/ui/main.qml" line="4223" />
         <source>Paso 1: Capturar perfil de ruido</source>
         <translation>Step 1: Capture noise profile</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="4219" />
+        <location filename="../src/ui/main.qml" line="4277" />
         <source>Paso 2: Parámetros y Aplicación</source>
         <translation>Step 2: Parameters and Application</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="3235" />
+        <location filename="../src/ui/main.qml" line="3293" />
         <source>Pausar (Espacio)</source>
         <translation>Pause (Space)</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2495" />
+        <location filename="../src/ui/main.qml" line="2553" />
         <source>Pegar (%1+V)</source>
         <translation>Paste (%1+V)</translation>
     </message>
@@ -3619,182 +3619,267 @@ Press «+ Add track» or drag an audio file here.</translation>
         <translation type="vanished">Paste (Ctrl+V)</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="1814" />
+        <location filename="../src/ui/main.qml" line="1870" />
         <source>Pegar clips</source>
         <translation>Paste clips</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2318" />
+        <location filename="../src/ui/main.qml" line="2376" />
         <source>Pegar pistas / clips</source>
         <translation>Paste tracks / clips</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="4200" />
+        <location filename="../src/ui/main.qml" line="4258" />
         <source>Perfil capturado.</source>
         <translation>Profile captured.</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="4178" />
+        <location filename="../src/ui/main.qml" line="4236" />
         <source>Pista %1</source>
         <translation>Track %1</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="3929" />
+        <location filename="../src/ui/main.qml" line="3987" />
         <source>Pista %1: %2</source>
         <translation>Track %1: %2</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="3922" />
+        <location filename="../src/ui/main.qml" line="3980" />
         <source>Pista objetivo:</source>
         <translation>Target track:</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="4171" />
+        <location filename="../src/ui/main.qml" line="4229" />
         <source>Pista:</source>
         <translation>Track:</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="1897" />
-        <location filename="../src/ui/main.qml" line="1935" />
+        <location filename="../src/ui/main.qml" line="1955" />
+        <location filename="../src/ui/main.qml" line="1993" />
         <source>Preferencias</source>
         <translation>Preferences</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2286" />
+        <location filename="../src/ui/main.qml" line="2344" />
         <source>Preferencias…</source>
         <translation>Preferences…</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="1828" />
+        <location filename="../src/ui/main.qml" line="1886" />
         <source>Proyecto</source>
         <translation>Project</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2590" />
+        <location filename="../src/ui/main.qml" line="2648" />
         <source>Proyecto sin guardar</source>
         <translation>Unsaved project</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="1324" />
-        <location filename="../src/ui/main.qml" line="1344" />
+        <location filename="../src/ui/main.qml" line="1376" />
+        <location filename="../src/ui/main.qml" line="1396" />
         <source>Proyectos Kut (*.kutproj)</source>
         <translation>Kut Projects (*.kutproj)</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2484" />
+        <location filename="../src/ui/main.qml" line="2542" />
         <source>Publicar en KutPod</source>
         <translation>Publish to KutPod</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="4306" />
+        <location filename="../src/ui/main.qml" line="4364" />
         <source>Puerta de Ruido</source>
         <translation>Noise Gate</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2351" />
-        <location filename="../src/ui/main.qml" line="3460" />
+        <location filename="../src/ui/main.qml" line="2409" />
+        <location filename="../src/ui/main.qml" line="3518" />
         <source>Puerta de ruido…</source>
         <translation>Noise gate…</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2212" />
+        <location filename="../src/ui/main.qml" line="2270" />
         <source>Quitar</source>
         <translation>Remove</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="1809" />
+        <location filename="../src/ui/main.qml" line="1864" />
         <source>Quitar selección</source>
         <translation>Clear selection</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="3701" />
+        <location filename="../src/ui/main.qml" line="3759" />
         <source>R Normal</source>
         <translation>R Normal</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="4188" />
+        <location filename="../src/ui/main.qml" line="4246" />
         <source>Rango (s):</source>
         <translation>Range (s):</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="1646" />
+        <location filename="../src/ui/main.qml" line="1698" />
         <source>Reconstruye picos y chasquidos usando interpolación spline cúbica de Hermite.</source>
         <translation>Reconstructs peaks and clicks using cubic Hermite spline interpolation.</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="4874" />
+        <location filename="../src/ui/main.qml" line="4932" />
         <source>Recuperar</source>
         <translation>Recover</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="4855" />
+        <location filename="../src/ui/main.qml" line="4913" />
         <source>Recuperar grabación</source>
         <translation>Recover recording</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2248" />
+        <location filename="../src/ui/main.qml" line="1839" />
+        <source>Espacio</source>
+        <translation>Space</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/main.qml" line="1841" />
+        <source>Inicio</source>
+        <translation>Home</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/main.qml" line="1842" />
+        <source>Fin</source>
+        <translation>End</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/main.qml" line="1843" />
+        <source>Izquierda / Derecha</source>
+        <translation>Left / Right</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/main.qml" line="1843" />
+        <source>Mover cursor ±1 s</source>
+        <translation>Seek ±1 s</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/main.qml" line="1844" />
+        <source>Shift+Izquierda / Derecha</source>
+        <translation>Shift+Left / Right</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/main.qml" line="1844" />
+        <source>Mover cursor ±5 s</source>
+        <translation>Seek ±5 s</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/main.qml" line="1845" />
+        <source>Alt+Izquierda / Derecha</source>
+        <translation>Alt+Left / Right</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/main.qml" line="1845" />
+        <source>Mover cursor ±0.1 s</source>
+        <translation>Seek ±0.1 s</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/main.qml" line="1863" />
+        <source>Supr / ⌫</source>
+        <translation>Del / ⌫</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/main.qml" line="1865" />
+        <source>Seleccionar todas las pistas</source>
+        <translation>Select all tracks</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/main.qml" line="1872" />
+        <source>Unir clips seleccionados de la pista</source>
+        <translation>Join selected clips on track</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/main.qml" line="1873" />
+        <source>Unir todos los clips de la pista</source>
+        <translation>Join all clips on track</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/main.qml" line="1917" />
+        <source>Ctrl+Rueda</source>
+        <translation>Ctrl+Wheel</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/main.qml" line="1918" />
+        <source>Rueda</source>
+        <translation>Wheel</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/main.qml" line="1936" />
+        <source>Alt+Click nodo</source>
+        <translation>Alt+Click node</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/main.qml" line="1937" />
+        <source>Shift+Arrastre</source>
+        <translation>Shift+Drag</translation>
+    </message>
+    <message>
+        <location filename="../src/ui/main.qml" line="2306" />
         <source>Recuperar sesión no guardada…</source>
         <translation>Recover unsaved session…</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2348" />
+        <location filename="../src/ui/main.qml" line="2406" />
         <source>Reducción de ruido</source>
         <translation>Noise reduction</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="4012" />
+        <location filename="../src/ui/main.qml" line="4070" />
         <source>Tiempo Real</source>
         <translation>Real-Time</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="4033" />
+        <location filename="../src/ui/main.qml" line="4091" />
         <source>Avanzado</source>
         <translation>Advanced</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="4114" />
-        <location filename="../src/ui/main.qml" line="4241" />
+        <location filename="../src/ui/main.qml" line="4172" />
+        <location filename="../src/ui/main.qml" line="4299" />
         <source>Reduction</source>
         <translation>Reduction</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="4193" />
+        <location filename="../src/ui/main.qml" line="4251" />
         <source>Capturar</source>
         <translation>Get noise profile</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="4382" />
+        <location filename="../src/ui/main.qml" line="4440" />
         <source>✓ Modelo IA cargado y listo.</source>
         <translation>✓ AI model loaded and ready.</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="4384" />
+        <location filename="../src/ui/main.qml" line="4442" />
         <source>Descargando modelo: %1%</source>
         <translation>Downloading model: %1%</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="4385" />
+        <location filename="../src/ui/main.qml" line="4443" />
         <source>⚠ Faltan los pesos del modelo (~20MB).</source>
         <translation>⚠ Missing model weights (~20MB).</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="4393" />
+        <location filename="../src/ui/main.qml" line="4451" />
         <source>Descargar</source>
         <translation>Download</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="4417" />
+        <location filename="../src/ui/main.qml" line="4475" />
         <source>Reduction (dB)</source>
         <translation>Reduction (dB)</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="1811" />
-        <location filename="../src/ui/main.qml" line="2307" />
+        <location filename="../src/ui/main.qml" line="1867" />
+        <location filename="../src/ui/main.qml" line="2365" />
         <source>Rehacer</source>
         <translation>Redo</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2530" />
+        <location filename="../src/ui/main.qml" line="2588" />
         <source>Rehacer: %1 (%2+Shift+Z)</source>
         <translation>Redo: %1 (%2+Shift+Z)</translation>
     </message>
@@ -3803,166 +3888,166 @@ Press «+ Add track» or drag an audio file here.</translation>
         <translation type="vanished">Redo: %1 (Ctrl+Shift+Z)</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="3235" />
+        <location filename="../src/ui/main.qml" line="3293" />
         <source>Reproducir (Espacio)</source>
         <translation>Play (Space)</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="1787" />
+        <location filename="../src/ui/main.qml" line="1839" />
         <source>Reproducir / Pausar</source>
         <translation>Play / Pause</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2549" />
+        <location filename="../src/ui/main.qml" line="2607" />
         <source>Ripple OFF</source>
         <translation>Ripple OFF</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2549" />
+        <location filename="../src/ui/main.qml" line="2607" />
         <source>Ripple ON</source>
         <translation>Ripple ON</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="1839" />
-        <location filename="../src/ui/main.qml" line="2295" />
+        <location filename="../src/ui/main.qml" line="1897" />
+        <location filename="../src/ui/main.qml" line="2353" />
         <source>Salir</source>
         <translation>Exit</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2140" />
+        <location filename="../src/ui/main.qml" line="2198" />
         <source>Sample rate:</source>
         <translation>Sample rate:</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="1860" />
+        <location filename="../src/ui/main.qml" line="1918" />
         <source>Scroll horizontal</source>
         <translation>Horizontal scroll</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="4866" />
+        <location filename="../src/ui/main.qml" line="4924" />
         <source>Se ha detectado una sesión de grabación no guardada de un cierre inesperado anterior.
 ¿Deseas recuperarla?</source>
         <translation>An unsaved recording session was detected from an unexpected prior close.
 Do you want to recover it?</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="1879" />
+        <location filename="../src/ui/main.qml" line="1937" />
         <source>Seleccionar región en pista</source>
         <translation>Select region on track</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="1663" />
+        <location filename="../src/ui/main.qml" line="1715" />
         <source>Sensibilidad:</source>
         <translation>Sensitivity:</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="4258" />
+        <location filename="../src/ui/main.qml" line="4316" />
         <source>Sensitivity</source>
         <translation>Sensitivity</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="3929" />
+        <location filename="../src/ui/main.qml" line="3987" />
         <source>Sin nombre</source>
         <translation>Untitled</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="4158" />
+        <location filename="../src/ui/main.qml" line="4216" />
         <source>Sin perfil capturado</source>
         <translation>No profile captured</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="4131" />
+        <location filename="../src/ui/main.qml" line="4189" />
         <source>Smoothing: valores altos = más suave. Bajos = más agresivo.</source>
         <translation>Smoothing: high values = smoother. Low = more aggressive.</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="3142" />
+        <location filename="../src/ui/main.qml" line="3200" />
         <source>Sobrescribir transcripción</source>
         <translation>Overwrite transcript</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2510" />
+        <location filename="../src/ui/main.qml" line="2568" />
         <source>Split (S)</source>
         <translation>Split (S)</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="3750" />
+        <location filename="../src/ui/main.qml" line="3808" />
         <source>Stereo Widener</source>
         <translation>Stereo Widener</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2336" />
+        <location filename="../src/ui/main.qml" line="2394" />
         <source>Stereo widener…</source>
         <translation>Stereo widener…</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="1871" />
+        <location filename="../src/ui/main.qml" line="1929" />
         <source>Timeline / Ratón</source>
         <translation>Timeline / Mouse</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="3927" />
+        <location filename="../src/ui/main.qml" line="3985" />
         <source>Todas las pistas</source>
         <translation>All tracks</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="1381" />
+        <location filename="../src/ui/main.qml" line="1433" />
         <source>Todos los archivos (*)</source>
         <translation>All Files (*)</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2377" />
+        <location filename="../src/ui/main.qml" line="2435" />
         <source>Transcribir pista seleccionada</source>
         <translation>Transcribe selected track</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2373" />
+        <location filename="../src/ui/main.qml" line="2431" />
         <source>Transcripción local (Whisper)…</source>
         <translation>Local transcription (Whisper)…</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="1781" />
+        <location filename="../src/ui/main.qml" line="1833" />
         <source>Transporte</source>
         <translation>Transport</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="3614" />
+        <location filename="../src/ui/main.qml" line="3672" />
         <source>Trim / Ganancia</source>
         <translation>Trim / Gain</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2333" />
-        <location filename="../src/ui/main.qml" line="3416" />
+        <location filename="../src/ui/main.qml" line="2391" />
+        <location filename="../src/ui/main.qml" line="3474" />
         <source>Trim / Ganancia…</source>
         <translation>Trim / Gain…</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="3905" />
+        <location filename="../src/ui/main.qml" line="3963" />
         <source>Truncar silencio</source>
         <translation>Truncate silence</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2354" />
+        <location filename="../src/ui/main.qml" line="2412" />
         <source>Truncar silencio…</source>
         <translation>Truncate silence…</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="1680" />
+        <location filename="../src/ui/main.qml" line="1732" />
         <source>Umbral (dB):</source>
         <translation>Threshold (dB):</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2332" />
+        <location filename="../src/ui/main.qml" line="2390" />
         <source>Utilidades</source>
         <translation>Utilities</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="3344" />
+        <location filename="../src/ui/main.qml" line="3402" />
         <source>Velocidad: click para cambiar, doble-click para 1x</source>
         <translation>Speed: click to toggle, double-click for 1x</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2539" />
+        <location filename="../src/ui/main.qml" line="2597" />
         <source>Ver todo el proyecto (%1+0)</source>
         <translation>View entire project (%1+0)</translation>
     </message>
@@ -3976,12 +4061,12 @@ Do you want to recover it?</translation>
         <translation>Version %1</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="1850" />
+        <location filename="../src/ui/main.qml" line="1908" />
         <source>Vista</source>
         <translation>View</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2537" />
+        <location filename="../src/ui/main.qml" line="2595" />
         <source>Zoom In (%1++)</source>
         <translation>Zoom In (%1++)</translation>
     </message>
@@ -3990,7 +4075,7 @@ Do you want to recover it?</translation>
         <translation type="vanished">Zoom In (Ctrl++)</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="2538" />
+        <location filename="../src/ui/main.qml" line="2596" />
         <source>Zoom Out (%1+-)</source>
         <translation>Zoom Out (%1+-)</translation>
     </message>
@@ -3999,46 +4084,46 @@ Do you want to recover it?</translation>
         <translation type="vanished">Zoom Out (Ctrl+-)</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="1859" />
+        <location filename="../src/ui/main.qml" line="1917" />
         <source>Zoom centrado en el cursor</source>
         <translation>Zoom centered on playhead</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="1856" />
+        <location filename="../src/ui/main.qml" line="1914" />
         <source>Zoom in</source>
         <translation>Zoom in</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="1857" />
+        <location filename="../src/ui/main.qml" line="1915" />
         <source>Zoom out</source>
         <translation>Zoom out</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="3163" />
+        <location filename="../src/ui/main.qml" line="3221" />
         <source>¿Deseas volver a transcribirla? Se eliminará la transcripción anterior permanentemente.</source>
         <translation>Do you want to re-transcribe it? The previous transcript will be permanently deleted.</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="3118" />
+        <location filename="../src/ui/main.qml" line="3176" />
         <source>¿Eliminar la pista y todo su audio?
 Esta acción no se puede deshacer.</source>
         <translation>Delete the track and all its audio?
 This action cannot be undone.</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="3117" />
+        <location filename="../src/ui/main.qml" line="3175" />
         <source>¿Eliminar las pistas seleccionadas y todo su audio?
 Esta acción no se puede deshacer.</source>
         <translation>Delete selected tracks and all their audio?
 This action cannot be undone.</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="3680" />
+        <location filename="../src/ui/main.qml" line="3738" />
         <source>⟁ L Invertido</source>
         <translation>⟁ L Inverted</translation>
     </message>
     <message>
-        <location filename="../src/ui/main.qml" line="3701" />
+        <location filename="../src/ui/main.qml" line="3759" />
         <source>⟁ R Invertido</source>
         <translation>⟁ R Inverted</translation>
     </message>
