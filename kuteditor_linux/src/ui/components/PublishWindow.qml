@@ -404,7 +404,10 @@ Rectangle {
 
     StackView {
         id: pubStack
-        anchors.fill: parent
+        anchors.top: parent.top
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: pubFooter.visible ? pubFooter.top : parent.bottom
         initialItem: KutPod.loggedIn ? formPage : loginMini
     }
 
@@ -999,8 +1002,11 @@ Rectangle {
     }
 
     // ── Footer con acción principal (solo en formPage) ───────────────
-    footer: ToolBar {
+    ToolBar {
         id: pubFooter
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
         implicitHeight: 56
         visible: pubStack.currentItem && pubStack.currentItem.objectName === "publishFormPage"
               && !pubWin._publishing
