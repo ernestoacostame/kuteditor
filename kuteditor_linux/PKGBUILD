@@ -19,7 +19,7 @@ build() {
     cmake -B build -S "$startdir" \
         -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_INSTALL_PREFIX=/usr \
-        -DHAVE_WHISPER=ON \
+        -DHAVE_WHISPER=OFF \
         -DHAVE_KUTPOD=ON \
         -G Ninja
     cmake --build build
