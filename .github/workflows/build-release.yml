@@ -29,7 +29,7 @@ jobs:
     needs: version
     runs-on: ubuntu-latest
     container:
-      image: debian:trixie
+      image: debian:sid
     steps:
       - name: Install Debian build dependencies
         run: |
@@ -85,7 +85,7 @@ jobs:
       - name: Configure & Build
         shell: pwsh
         run: |
-          cmake -S kuteditor_windows -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DHAVE_WHISPER=OFF
+          cmake -S kuteditor_windows -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DHAVE_WHISPER=OFF -DCMAKE_POLICY_VERSION_MINIMUM=3.5
           cmake --build build --parallel
 
       - name: Package with windeployqt
@@ -126,7 +126,7 @@ jobs:
 
       - name: Configure & Build (Apple Silicon)
         run: |
-          cmake -S kuteditor_macos -B build -DCMAKE_BUILD_TYPE=Release -DHAVE_WHISPER=OFF -DCMAKE_OSX_ARCHITECTURES=arm64
+          cmake -S kuteditor_macos -B build -DCMAKE_BUILD_TYPE=Release -DHAVE_WHISPER=OFF -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_POLICY_VERSION_MINIMUM=3.5
           cmake --build build --parallel
 
       - name: Deploy & Create DMG
@@ -167,7 +167,7 @@ jobs:
 
       - name: Configure & Build (Intel x86_64)
         run: |
-          cmake -S kuteditor_macos_intel -B build -DCMAKE_BUILD_TYPE=Release -DHAVE_WHISPER=OFF
+          cmake -S kuteditor_macos_intel -B build -DCMAKE_BUILD_TYPE=Release -DHAVE_WHISPER=OFF -DCMAKE_POLICY_VERSION_MINIMUM=3.5
           cmake --build build --parallel
 
       - name: Deploy & Create DMG
