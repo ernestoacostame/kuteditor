@@ -384,6 +384,15 @@ endif()
 if(HAVE_TAGLIB)
     if(KUT_FETCH_TAGLIB)
         target_link_libraries(kuteditor PRIVATE tag)
+        target_compile_definitions(kuteditor PRIVATE TAGLIB_STATIC)
+        target_include_directories(kuteditor PRIVATE
+            ${taglib_SOURCE_DIR}/taglib
+            ${taglib_SOURCE_DIR}/taglib/toolkit
+            ${taglib_SOURCE_DIR}/taglib/mpeg
+            ${taglib_SOURCE_DIR}/taglib/mpeg/id3v2
+            ${taglib_SOURCE_DIR}/taglib/mpeg/id3v2/frames
+            ${taglib_BINARY_DIR}
+        )
     else()
         target_link_libraries(kuteditor PRIVATE PkgConfig::TAGLIB)
     endif()
