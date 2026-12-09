@@ -27,11 +27,6 @@ Rectangle {
         if (appRoot) appRoot.closeRightTab("publish")
     }
     property var activeLocalPodcast: null
-    width: 640
-    height: 780
-    minimumHeight: 780
-
-    function close() { visible = false }
     
     
 
