@@ -64,6 +64,92 @@ jobs:
           name: kuteditor-debian-amd64
           path: dist-linux/*
 
+  linux-archlinux:
+    needs: version
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:latest
+    steps:
+      - name: Install Arch Linux build dependencies
+        run: |
+          pacman -Syu --noconfirm --needed base-devel cmake ninja git \
+            qt6-base qt6-declarative qt6-shadertools pipewire-jack \
+            rnnoise libsamplerate taglib
+
+      - uses: actions/checkout@v4
+
+      - name: Build .pkg.tar.zst package
+        run: |
+          VER="${{ needs.version.outputs.ver }}"
+          sed -i "s/^pkgver=.*/pkgver=${VER}/" kuteditor_linux/PKGBUILD
+          useradd -m builder
+          chown -R builder:builder "${GITHUB_WORKSPACE}/kuteditor_linux"
+          su builder -c "cd '${GITHUB_WORKSPACE}/kuteditor_linux' && makepkg -f --noconfirm"
+          mkdir -p "${GITHUB_WORKSPACE}/dist-arch"
+          cp kuteditor_linux/kuteditor-${VER}-1-x86_64.pkg.tar.zst "${GITHUB_WORKSPACE}/dist-arch/"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kuteditor-archlinux-x86_64
+          path: dist-arch/*
+
+  linux-rpm:
+    needs: version
+    runs-on: ubuntu-latest
+    container:
+      image: fedora:latest
+    steps:
+      - name: Install Fedora build dependencies
+        run: |
+          dnf -y install rpm-build gcc-c++ cmake ninja-build git pkgconf-pkg-config \
+            qt6-qtbase-devel qt6-qtdeclarative-devel qt6-qtshadertools-devel \
+            pipewire-jack-audio-connection-kit-devel libsamplerate-devel taglib-devel
+
+      - uses: actions/checkout@v4
+
+      - name: Configure, Build & Package .rpm
+        run: |
+          VER="${{ needs.version.outputs.ver }}"
+          cmake -S kuteditor_linux -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX=/usr \
+            -DHAVE_WHISPER=OFF \
+            -DHAVE_KUTPOD=ON
+          cmake --build build --parallel
+          DESTDIR=/tmp/kuteditor-root cmake --install build
+
+          mkdir -p /tmp/rpmbuild/{BUILD,RPMS,SOURCES,SPECS,SRPMS}
+          cat > /tmp/rpmbuild/SPECS/kuteditor.spec <<EOF
+          Name:           kuteditor
+          Version:        ${VER}
+          Release:        1
+          Summary:        Editor de podcast multipista con soporte JACK/PipeWire y Qt6
+          License:        GPL-3.0-or-later
+          URL:            https://www.kuteditor.com
+          AutoReqProv:    yes
+
+          %description
+          KutEditor es un editor de audio multipista nativo para podcasts con Qt6,
+          PipeWire/JACK, capítulos Podcasting 2.0 y publicación en KutPod.
+
+          %install
+          mkdir -p %{buildroot}
+          cp -a /tmp/kuteditor-root/* %{buildroot}/
+
+          %files
+          /usr/bin/*
+          /usr/share/*
+          EOF
+
+          rpmbuild --define "_topdir /tmp/rpmbuild" -bb /tmp/rpmbuild/SPECS/kuteditor.spec
+          mkdir -p "${GITHUB_WORKSPACE}/dist-rpm"
+          cp /tmp/rpmbuild/RPMS/x86_64/kuteditor-${VER}-1.x86_64.rpm "${GITHUB_WORKSPACE}/dist-rpm/"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kuteditor-fedora-x86_64
+          path: dist-rpm/*
+
   windows-x64:
     needs: version
     runs-on: windows-latest
@@ -192,7 +278,7 @@ jobs:
           path: KutEditor-*-macos-intel.dmg
 
   release:
-    needs: [version, linux-debian, windows-x64, macos-arm64, macos-intel]
+    needs: [version, linux-debian, linux-archlinux, linux-rpm, windows-x64, macos-arm64, macos-intel]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
