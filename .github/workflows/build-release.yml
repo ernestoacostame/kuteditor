@@ -1,0 +1,190 @@
+name: Build & Release KutEditor
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      ver: ${{ steps.get_ver.outputs.ver }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: get_ver
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            echo "ver=${GITHUB_REF#refs/tags/v}" >> "$GITHUB_OUTPUT"
+          else
+            ver=$(grep -oE 'VERSION [0-9]+\.[0-9]+' kuteditor_linux/CMakeLists.txt | awk '{print $2}')
+            echo "ver=${ver:-2.81}" >> "$GITHUB_OUTPUT"
+          fi
+
+  linux-debian:
+    needs: version
+    runs-on: ubuntu-latest
+    container:
+      image: debian:trixie
+    steps:
+      - name: Install base tools
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            ca-certificates git build-essential devscripts debhelper dpkg-dev equivs xz-utils
+
+      - uses: actions/checkout@v4
+
+      - name: Prepare Debian source tree
+        run: |
+          VER="${{ needs.version.outputs.ver }}"
+          mkdir -p /tmp/pkg/kuteditor-${VER}
+          tar -C kuteditor_linux --exclude=.git -cf - . | tar -C /tmp/pkg/kuteditor-${VER} -xf -
+          tar -C /tmp/pkg -cJf /tmp/pkg/kuteditor_${VER}.orig.tar.xz kuteditor-${VER}
+          sed -i "1s|^kuteditor (.*)|kuteditor (${VER}-1)|" /tmp/pkg/kuteditor-${VER}/debian/changelog
+
+      - name: Install Debian build dependencies
+        run: |
+          cd /tmp/pkg/kuteditor-${{ needs.version.outputs.ver }}
+          mk-build-deps -i -r debian/control -t "apt-get -y --no-install-recommends"
+
+      - name: Build .deb package
+        run: |
+          cd /tmp/pkg/kuteditor-${{ needs.version.outputs.ver }}
+          dpkg-buildpackage -us -uc -b
+          mkdir -p "${GITHUB_WORKSPACE}/dist-linux"
+          cp /tmp/pkg/kuteditor_${{ needs.version.outputs.ver }}-1_*.deb "${GITHUB_WORKSPACE}/dist-linux/"
+          cd "${GITHUB_WORKSPACE}/dist-linux"
+          sha256sum *.deb > SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kuteditor-debian-amd64
+          path: dist-linux/*
+
+  windows-x64:
+    needs: version
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup MSVC 2022
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Install Qt6
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.3'
+          host: 'windows'
+          target: 'desktop'
+          arch: 'win64_msvc2022_64'
+          modules: 'qtshadertools'
+
+      - name: Configure & Build
+        shell: pwsh
+        run: |
+          cmake -S kuteditor_windows -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DHAVE_WHISPER=OFF
+          cmake --build build --parallel
+
+      - name: Package with windeployqt
+        shell: pwsh
+        run: |
+          $ver = "${{ needs.version.outputs.ver }}"
+          $stage = "KutEditor-$ver-windows-x64"
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          Copy-Item "build\kuteditor.exe" "$stage\"
+          windeployqt --qmldir kuteditor_windows\src\ui --no-translations "$stage\kuteditor.exe"
+          Compress-Archive -Path "$stage\*" -DestinationPath "$stage.zip" -Force
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kuteditor-windows-x64
+          path: KutEditor-*-windows-x64.zip
+
+  macos-arm64:
+    needs: version
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Homebrew dependencies
+        run: brew install pkg-config libsamplerate taglib
+
+      - name: Install Qt6
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.3'
+          host: 'mac'
+          target: 'desktop'
+          arch: 'clang_64'
+          modules: 'qtshadertools'
+
+      - name: Configure & Build (Apple Silicon)
+        run: |
+          cmake -S kuteditor_macos -B build -DCMAKE_BUILD_TYPE=Release -DHAVE_WHISPER=OFF -DCMAKE_OSX_ARCHITECTURES=arm64
+          cmake --build build --parallel
+
+      - name: Deploy & Create DMG
+        run: |
+          VER="${{ needs.version.outputs.ver }}"
+          macdeployqt build/kuteditor.app -qmldir=kuteditor_macos/src/ui -dmg
+          mv build/kuteditor.dmg "KutEditor-${VER}-macos-arm64.dmg"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kuteditor-macos-arm64
+          path: KutEditor-*-macos-arm64.dmg
+
+  macos-intel:
+    needs: version
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Homebrew dependencies
+        run: brew install pkg-config libsamplerate taglib
+
+      - name: Install Qt6
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.3'
+          host: 'mac'
+          target: 'desktop'
+          arch: 'clang_64'
+          modules: 'qtshadertools'
+
+      - name: Configure & Build (Intel x86_64)
+        run: |
+          cmake -S kuteditor_macos_intel -B build -DCMAKE_BUILD_TYPE=Release -DHAVE_WHISPER=OFF
+          cmake --build build --parallel
+
+      - name: Deploy & Create DMG
+        run: |
+          VER="${{ needs.version.outputs.ver }}"
+          macdeployqt build/kuteditor.app -qmldir=kuteditor_macos_intel/src/ui -dmg
+          mv build/kuteditor.dmg "KutEditor-${VER}-macos-intel.dmg"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kuteditor-macos-intel
+          path: KutEditor-*-macos-intel.dmg
+
+  release:
+    needs: [version, linux-debian, windows-x64, macos-arm64, macos-intel]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: artifacts/*
