@@ -3,7 +3,7 @@
 
 #include <QDebug>
 #include <QFile>
-#if !defined(Q_OS_MAC) && QT_CONFIG(vulkan)
+#if !defined(Q_OS_MAC) && __has_include(<vulkan/vulkan.h>)
 #include <QVersionNumber>
 #include <QVulkanInstance>
 #if __has_include(<rhi/qrhi.h>)
@@ -28,7 +28,7 @@ GpuMipmapCompute &GpuMipmapCompute::instance() {
 GpuMipmapCompute::GpuMipmapCompute() {}
 
 GpuMipmapCompute::~GpuMipmapCompute() {
-#if !defined(Q_OS_MAC) && QT_CONFIG(vulkan)
+#if !defined(Q_OS_MAC) && __has_include(<vulkan/vulkan.h>)
     delete m_shader;
     delete m_rhi;
 #endif
@@ -37,7 +37,7 @@ GpuMipmapCompute::~GpuMipmapCompute() {
 // ─── Lazy initialization ───
 
 bool GpuMipmapCompute::initialize() {
-#if !defined(Q_OS_MAC) && QT_CONFIG(vulkan)
+#if !defined(Q_OS_MAC) && __has_include(<vulkan/vulkan.h>)
     if (m_initAttempted) return m_available;
     m_initAttempted = true;
 
@@ -101,7 +101,7 @@ bool GpuMipmapCompute::initialize() {
 bool GpuMipmapCompute::buildMipmap(const float *samples, qint64 totalFrames,
                                     int channels, int sampleRate,
                                     QVector<MipmapLevel> &outLevels) {
-#if !defined(Q_OS_MAC) && QT_CONFIG(vulkan)
+#if !defined(Q_OS_MAC) && __has_include(<vulkan/vulkan.h>)
     QMutexLocker lock(&m_mutex);
 
     if (!initialize()) return false;
