@@ -88,7 +88,7 @@ jobs:
           if (-not (Get-Command clang-cl -ErrorAction SilentlyContinue) -and (Test-Path "C:\Program Files\LLVM\bin\clang-cl.exe")) {
             $env:PATH = "C:\Program Files\LLVM\bin;$env:PATH"
           }
-          cmake -S kuteditor_windows -B build -G Ninja "-DCMAKE_C_COMPILER=clang-cl" "-DCMAKE_CXX_COMPILER=clang-cl" "-DCMAKE_BUILD_TYPE=Release" "-DHAVE_WHISPER=OFF" "-DCMAKE_POLICY_VERSION_MINIMUM=3.5"
+          cmake -S kuteditor_windows -B build -G Ninja "-DCMAKE_C_COMPILER=clang-cl" "-DCMAKE_CXX_COMPILER=cl" "-DCMAKE_BUILD_TYPE=Release" "-DHAVE_WHISPER=OFF" "-DCMAKE_POLICY_VERSION_MINIMUM=3.5"
           cmake --build build --parallel
 
       - name: Package with windeployqt
