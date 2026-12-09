@@ -5,7 +5,9 @@
 #include <memory>
 
 class QRhi;
+#if __has_include(<vulkan/vulkan.h>)
 class QVulkanInstance;
+#endif
 class QRhiComputePipeline;
 class QRhiShaderResourceBindings;
 class QRhiBuffer;
@@ -90,7 +92,9 @@ private:
     bool m_initAttempted = false;
 
     // Owned QRhi instance (headless Vulkan)
+#if __has_include(<vulkan/vulkan.h>)
     std::unique_ptr<QVulkanInstance> m_vulkanInstance;
+#endif
     QRhi *m_rhi = nullptr;  // owned via unique_ptr pattern but QRhi has no unique_ptr support
 
     // Pipeline resources

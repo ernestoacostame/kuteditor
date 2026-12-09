@@ -3,7 +3,10 @@
 
 #include <QDebug>
 #include <QFile>
+#if __has_include(<vulkan/vulkan.h>)
+#include <QVersionNumber>
 #include <QVulkanInstance>
+#endif
 #include <QElapsedTimer>
 
 #if __has_include(<rhi/qrhi.h>)
@@ -26,13 +29,16 @@ GpuMipmapCompute &GpuMipmapCompute::instance() {
 GpuMipmapCompute::GpuMipmapCompute() {}
 
 GpuMipmapCompute::~GpuMipmapCompute() {
+#if __has_include(<vulkan/vulkan.h>)
     delete m_shader;
     delete m_rhi;
+#endif
 }
 
 // ─── Lazy initialization ───
 
 bool GpuMipmapCompute::initialize() {
+#if __has_include(<vulkan/vulkan.h>)
     if (m_initAttempted) return m_available;
     m_initAttempted = true;
 
@@ -86,6 +92,9 @@ bool GpuMipmapCompute::initialize() {
     qDebug() << "[GpuMipmapCompute] ✓ GPU:" << m_rhi->driverInfo().deviceName
              << "| Compute ready";
     return true;
+#else
+    return false;
+#endif
 }
 
 // ─── Build mipmap on GPU ───
@@ -93,6 +102,7 @@ bool GpuMipmapCompute::initialize() {
 bool GpuMipmapCompute::buildMipmap(const float *samples, qint64 totalFrames,
                                     int channels, int /*sampleRate*/,
                                     QVector<MipmapLevel> &outLevels) {
+#if __has_include(<vulkan/vulkan.h>)
     QMutexLocker lock(&m_mutex);
 
     if (!initialize()) return false;
@@ -293,4 +303,11 @@ bool GpuMipmapCompute::buildMipmap(const float *samples, qint64 totalFrames,
              << channels << "ch";
 
     return true;
+#else
+    Q_UNUSED(samples);
+    Q_UNUSED(totalFrames);
+    Q_UNUSED(channels);
+    Q_UNUSED(outLevels);
+    return false;
+#endif
 }

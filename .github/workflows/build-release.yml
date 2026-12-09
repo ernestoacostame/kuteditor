@@ -73,7 +73,7 @@ jobs:
       - name: Install Arch Linux build dependencies
         run: |
           pacman -Syu --noconfirm --needed base-devel cmake ninja git \
-            qt6-base qt6-declarative qt6-shadertools pipewire-jack \
+            qt6-base qt6-declarative qt6-shadertools vulkan-headers pipewire-jack \
             rnnoise libsamplerate taglib
 
       - uses: actions/checkout@v4
@@ -139,6 +139,7 @@ jobs:
 
           %files
           /usr/bin/*
+          /usr/lib/kuteditor/*
           /usr/share/*
           EOF
 
