@@ -14,11 +14,10 @@ Rectangle {
     property var appRoot: null
 
     function open() {
-        if (appRoot) appRoot.activeRightPanel = "chapters"
-        visible = true
+        if (appRoot) appRoot.openRightTab("chapters")
     }
     function close() {
-        if (appRoot && appRoot.activeRightPanel === "chapters") appRoot.activeRightPanel = ""
+        if (appRoot) appRoot.closeRightTab("chapters")
     }
 
     // ── Encabezado ──────────────────────────────────────────────────

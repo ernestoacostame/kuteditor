@@ -25,9 +25,7 @@ Rectangle {
     property var activeLocalPodcast: null
 
     function close() {
-        if (appRoot && appRoot.activeRightPanel === "publish") {
-            appRoot.activeRightPanel = ""
-        }
+        if (appRoot) appRoot.closeRightTab("publish")
     }
     
     
@@ -252,8 +250,7 @@ Rectangle {
         if (!pubStack.currentItem || pubStack.currentItem.objectName !== "publishFormPage") {
             pubStack.replace(pubStack.currentItem, formPage, StackView.Immediate)
         }
-        if (appRoot) appRoot.activeRightPanel = "publish"
-        visible = true
+        if (appRoot) appRoot.openRightTab("publish")
 
         resetForm()
 

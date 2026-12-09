@@ -448,6 +448,28 @@ ApplicationWindow {
     property var selectedTracks: [] // List of selected track indices
     property bool isManuscriptVisible: false // Control manual de visibilidad del manuscrito
     property string activeRightPanel: ""    // "", "chapters", "publish"
+    property bool chaptersTabOpen: false
+    property bool publishTabOpen: false
+
+    function openRightTab(tab) {
+        if (tab === "chapters") chaptersTabOpen = true
+        else if (tab === "publish") publishTabOpen = true
+        activeRightPanel = tab
+    }
+
+    function closeRightTab(tab) {
+        if (tab === "chapters") {
+            chaptersTabOpen = false
+            if (activeRightPanel === "chapters") {
+                activeRightPanel = publishTabOpen ? "publish" : ""
+            }
+        } else if (tab === "publish") {
+            publishTabOpen = false
+            if (activeRightPanel === "publish") {
+                activeRightPanel = chaptersTabOpen ? "chapters" : ""
+            }
+        }
+    }
 
     // --- Selección de región POR PISTA (Shift+drag en la pista) ---
     // Mapa { trackIndex: {start, end} }. Solo se usa cuando lastSelection ==
@@ -3428,34 +3450,30 @@ ApplicationWindow {
                     spacing: 6
 
                     Button {
+                        visible: root.chaptersTabOpen
                         text: qsTr("Capítulos")
                         flat: root.activeRightPanel !== "chapters"
                         highlighted: root.activeRightPanel === "chapters"
                         leftPadding: 10; rightPadding: 10; topPadding: 4; bottomPadding: 4
-                        onClicked: chapterEditorDialog.open()
+                        onClicked: root.activeRightPanel = "chapters"
                     }
 
                     Button {
+                        visible: root.publishTabOpen
                         text: publishWindow.editMode ? qsTr("Editar Episodio") : qsTr("Publicar en KutPod")
                         flat: root.activeRightPanel !== "publish"
                         highlighted: root.activeRightPanel === "publish"
                         leftPadding: 10; rightPadding: 10; topPadding: 4; bottomPadding: 4
-                        enabled: TrackModel.count > 0 || root.activeRightPanel === "publish"
-                        onClicked: {
-                            if (root.activeRightPanel !== "publish") {
-                                publishWindow.editMode = false
-                                publishWindow.open()
-                            }
-                        }
+                        onClicked: root.activeRightPanel = "publish"
                     }
 
                     Item { Layout.fillWidth: true }
 
                     ToolButton {
                         text: "✕"
-                        onClicked: root.activeRightPanel = ""
+                        onClicked: root.closeRightTab(root.activeRightPanel)
                         ToolTip.visible: hovered
-                        ToolTip.text: qsTr("Cerrar panel")
+                        ToolTip.text: qsTr("Cerrar pestaña actual")
                     }
                 }
 
