@@ -3,7 +3,8 @@
 
 #include <QDebug>
 #include <QFile>
-#ifndef Q_OS_MAC
+#if !defined(Q_OS_MAC) && QT_CONFIG(vulkan)
+#include <QVersionNumber>
 #include <QVulkanInstance>
 #if __has_include(<rhi/qrhi.h>)
 #include <rhi/qrhi.h>
@@ -27,7 +28,7 @@ GpuMipmapCompute &GpuMipmapCompute::instance() {
 GpuMipmapCompute::GpuMipmapCompute() {}
 
 GpuMipmapCompute::~GpuMipmapCompute() {
-#ifndef Q_OS_MAC
+#if !defined(Q_OS_MAC) && QT_CONFIG(vulkan)
     delete m_shader;
     delete m_rhi;
 #endif
@@ -36,7 +37,7 @@ GpuMipmapCompute::~GpuMipmapCompute() {
 // ─── Lazy initialization ───
 
 bool GpuMipmapCompute::initialize() {
-#ifndef Q_OS_MAC
+#if !defined(Q_OS_MAC) && QT_CONFIG(vulkan)
     if (m_initAttempted) return m_available;
     m_initAttempted = true;
 
@@ -100,7 +101,7 @@ bool GpuMipmapCompute::initialize() {
 bool GpuMipmapCompute::buildMipmap(const float *samples, qint64 totalFrames,
                                     int channels, int sampleRate,
                                     QVector<MipmapLevel> &outLevels) {
-#ifndef Q_OS_MAC
+#if !defined(Q_OS_MAC) && QT_CONFIG(vulkan)
     QMutexLocker lock(&m_mutex);
 
     if (!initialize()) return false;
@@ -273,7 +274,7 @@ bool GpuMipmapCompute::buildMipmap(const float *samples, qint64 totalFrames,
         if (!readCompleted || readResult.data.size() < mipmapBytes) {
             qWarning() << "[GpuMipmapCompute] Readback failed ch" << ch
                        << "completed:" << readCompleted
-                       << "size:" << readResult.data.size;
+                       << "size:" << readResult.data.size();
             return false;
         }
 

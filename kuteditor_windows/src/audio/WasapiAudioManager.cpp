@@ -363,10 +363,9 @@ bool WasapiAudioManager::start()
 
     // Iniciar grabación para pistas ya armadas
     if (m_trackModel) {
-        for (int i = 0; i < m_trackModel->rowCount(); ++i) {
-            if (m_trackModel->getTrackArmed(i)) {
-                connectTrackInput(i);
-            }
+        const auto armed = m_trackModel->armedTrackIndices();
+        for (int idx : armed) {
+            connectTrackInput(idx);
         }
     }
 
@@ -867,7 +866,7 @@ void WasapiAudioManager::onTrackArmed(int trackIndex, bool armed)
 void WasapiAudioManager::onTrackDeviceChanged(int trackIndex, const QString & /*deviceId*/)
 {
     if (!m_trackModel) return;
-    if (m_trackModel->getTrackArmed(trackIndex)) {
+    if (m_trackModel->armedTrackIndices().contains(trackIndex)) {
         connectTrackInput(trackIndex);
     }
 }

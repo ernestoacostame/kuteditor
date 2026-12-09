@@ -2,10 +2,11 @@
 
 #include <QMutex>
 #include <QVector>
+#include <QtGlobal>
 #include <memory>
 
 class QRhi;
-#ifndef Q_OS_MAC
+#if !defined(Q_OS_MAC) && QT_CONFIG(vulkan)
 class QVulkanInstance;
 #endif
 class QRhiComputePipeline;
@@ -95,7 +96,7 @@ private:
     bool m_initAttempted = false;
 
     // Owned QRhi instance (headless Vulkan)
-#ifndef Q_OS_MAC
+#if !defined(Q_OS_MAC) && QT_CONFIG(vulkan)
     std::unique_ptr<QVulkanInstance> m_vulkanInstance;
 #endif
     QRhi *m_rhi = nullptr;  // owned via unique_ptr pattern but QRhi has no unique_ptr support
