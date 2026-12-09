@@ -3,19 +3,19 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Dialogs
 
-Window {
+Rectangle {
     id: root
-    title: qsTr("Exportar episodio")
-    width: 560; height: 680
-    minimumWidth: 480; minimumHeight: 500
-    flags: Qt.Window
     color: "#22252a"
+    clip: true
+    property var appRoot: null
 
     function open() {
         _resetState()
-        visible = true; raise()
+        if (appRoot) appRoot.openRightTab("export")
     }
-    function close() { visible = false }
+    function close() {
+        if (appRoot) appRoot.closeRightTab("export")
+    }
     function reject() { if (!isExporting) close() }
 
     property int defaultSampleRate: 48000

@@ -14,25 +14,18 @@ import KutIcons 1.0
  *
  * Datos pre-rellenados desde ProjectIO.metadata y ChapterModel.
  */
-ApplicationWindow {
+Rectangle {
     id: pubWin
-    title: pubWin.editMode ? qsTr("Editar Episodio") : qsTr("Publicar en KutPod")
-    flags: Qt.Window
-    visible: false
-
-    palette.window: "#22252a"
-    palette.windowText: "#ecf0f1"
-    palette.text: "#ecf0f1"
-    palette.base: "#2a2d32"
-    palette.button: "#34383d"
-    palette.buttonText: "#ecf0f1"
-    palette.highlight: "#e74c3c"
-    palette.highlightedText: "#ffffff"
-    palette.toolTipBase: "#1a1d21"
-    palette.toolTipText: "#ecf0f1"
+    color: "#22252a"
+    clip: true
+    property var appRoot: null
 
     property bool editMode: false
     property string editEpisodeId: ""
+
+    function close() {
+        if (appRoot) appRoot.closeRightTab("publish")
+    }
     property var activeLocalPodcast: null
     width: 640
     height: 780
@@ -262,8 +255,7 @@ ApplicationWindow {
         if (!pubStack.currentItem || pubStack.currentItem.objectName !== "publishFormPage") {
             pubStack.replace(pubStack.currentItem, formPage, StackView.Immediate)
         }
-        show()
-        raise()
+        if (appRoot) appRoot.openRightTab("publish")
 
         resetForm()
 
@@ -914,6 +906,7 @@ ApplicationWindow {
 
                                 RowLayout {
                                     spacing: 6
+                                    visible: FeatureWhisper
                                     Text {
                                         text: ChapterModel.count > 0 ? "✓" : "—"
                                         color: ChapterModel.count > 0 ? "#2ecc71" : palette.placeholderText
@@ -931,6 +924,7 @@ ApplicationWindow {
                                 }
                                 RowLayout {
                                     spacing: 6
+                                    visible: FeatureWhisper
                                     Text {
                                         text: pubWin.transcriptPath !== "" ? "✓" : "—"
                                         color: pubWin.transcriptPath !== "" ? "#2ecc71" : palette.placeholderText
@@ -949,6 +943,7 @@ ApplicationWindow {
                             }
 
                             Button {
+                                visible: FeatureWhisper
                                 text: pubWin.transcriptPath === ""
                                     ? qsTr("Adjuntar transcripción…")
                                     : qsTr("Cambiar transcripción…")
@@ -1039,8 +1034,11 @@ ApplicationWindow {
     }
 
     // ── Footer con acción principal (solo en formPage) ───────────────
-    footer: ToolBar {
+    ToolBar {
         id: pubFooter
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
         implicitHeight: 56
         visible: pubStack.currentItem && pubStack.currentItem.objectName === "publishFormPage"
               && !pubWin._publishing

@@ -7,15 +7,18 @@ import QtQuick.Dialogs
  * ChapterEditor: ventana externa para gestionar capítulos cómodamente.
  * Permite renombrar, eliminar, reordenar, asignar artwork y links.
  */
-Window {
+Rectangle {
     id: root
-    title: qsTr("Capítulos")
-    width: 560; height: 500
-    minimumWidth: 440; minimumHeight: 350
-    flags: Qt.Window
     color: "#22252a"
+    clip: true
+    property var appRoot: null
 
-    function open() { visible = true; raise() }
+    function open() {
+        if (appRoot) appRoot.openRightTab("chapters")
+    }
+    function close() {
+        if (appRoot) appRoot.closeRightTab("chapters")
+    }
 
     // ── Encabezado ──────────────────────────────────────────────────
     ColumnLayout {

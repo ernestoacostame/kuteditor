@@ -1,4 +1,4 @@
-kuteditor (2.80-1) unstable; urgency=medium
+kuteditor (2.81-1) unstable; urgency=medium
 
   * Traducción al inglés completa en la ventana de atajos de teclado.
   * Nuevos atajos Ctrl+J (unir clips seleccionados) y Ctrl+Shift+J (unir todos los clips de la pista), además de protección de atajos al escribir en campos de texto.

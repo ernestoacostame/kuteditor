@@ -1,5 +1,5 @@
 pkgname=kuteditor
-pkgver=2.80
+pkgver=2.81
 pkgrel=1
 pkgdesc="Editor de podcast con soporte JACK y Qt6"
 arch=('x86_64')
@@ -19,7 +19,7 @@ build() {
     cmake -B build -S "$startdir" \
         -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_INSTALL_PREFIX=/usr \
-        -DHAVE_WHISPER=OFF \
+        -DHAVE_WHISPER=ON \
         -DHAVE_KUTPOD=ON \
         -G Ninja
     cmake --build build

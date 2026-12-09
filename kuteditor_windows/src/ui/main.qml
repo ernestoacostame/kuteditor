@@ -466,7 +466,30 @@ ApplicationWindow {
     // --- Selección de pista ---
     property int selectedTrack: -1  // Track index that is currently selected
     property var selectedTracks: [] // List of selected track indices
-    property bool isManuscriptVisible: true // Control manual de visibilidad del manuscrito
+    property bool isManuscriptVisible: false // Control manual de visibilidad del manuscrito
+    property string activeRightPanel: ""    // "", "chapters", "export", "publish"
+    property bool chaptersTabOpen: false
+    property bool exportTabOpen: false
+    property bool publishTabOpen: false
+
+    function openRightTab(tab) {
+        if (tab === "chapters") chaptersTabOpen = true
+        else if (tab === "export") exportTabOpen = true
+        else if (tab === "publish") publishTabOpen = true
+        activeRightPanel = tab
+    }
+
+    function closeRightTab(tab) {
+        if (tab === "chapters") chaptersTabOpen = false
+        else if (tab === "export") exportTabOpen = false
+        else if (tab === "publish") publishTabOpen = false
+        if (activeRightPanel === tab) {
+            if (chaptersTabOpen) activeRightPanel = "chapters"
+            else if (exportTabOpen) activeRightPanel = "export"
+            else if (publishTabOpen) activeRightPanel = "publish"
+            else activeRightPanel = ""
+        }
+    }
  
     // --- Selección de región POR PISTA (Shift+drag en la pista) ---
     // Mapa { trackIndex: {start, end} }. Solo se usa cuando lastSelection ==
@@ -535,7 +558,6 @@ ApplicationWindow {
  
     // --- Selección de pista ---
     property int selectedTrack: -1  // Track index that is currently selected
-    property bool isManuscriptVisible: true // Control manual de visibilidad del manuscrito
  
     // --- Selección de región POR PISTA (Shift+drag en la pista) ---
     // Mapa { trackIndex: {start, end} }. Solo se usa cuando lastSelection ==
@@ -1946,10 +1968,6 @@ ApplicationWindow {
         }
     }
 
-    ChapterEditor {
-        id: chapterEditorDialog
-    }
-
     ApplicationWindow {
         id: preferencesDialog
         title: qsTr("Preferencias")
@@ -2428,25 +2446,29 @@ ApplicationWindow {
         Platform.Menu {
             title: qsTr("He&rramientas")
             Platform.MenuItem {
+                visible: FeatureWhisper
                 text: qsTr("Transcripción local (Whisper)…")
                 onTriggered: transcriptionSettingsDialog.open()
             }
             Platform.MenuItem {
+                visible: FeatureWhisper
                 text: qsTr("Transcribir pista seleccionada")
                 enabled: Transcription.available && root.selectedTrack >= 0
                 onTriggered: root.triggerTranscription(root.selectedTrack)
             }
             Platform.MenuItem {
+                visible: FeatureWhisper
                 text: qsTr("Auto-transcribir al mostrar manuscrito")
                 checkable: true
                 checked: root.autoTranscribeOnShow
                 onTriggered: root.autoTranscribeOnShow = !root.autoTranscribeOnShow
             }
             Platform.MenuItem {
+                visible: FeatureWhisper
                 text: root.isManuscriptVisible ? qsTr("Ocultar Manuscrito") : qsTr("Mostrar Manuscrito")
                 onTriggered: root.isManuscriptVisible = !root.isManuscriptVisible
             }
-            Platform.MenuSeparator {}
+            Platform.MenuSeparator { visible: FeatureWhisper }
             Platform.Menu {
                 title: qsTr("Capítulos")
                 Platform.MenuItem {
@@ -2737,9 +2759,28 @@ ApplicationWindow {
 
     // ---------- Cuerpo ----------
     SplitView {
-        id: bodyArea
+        id: mainHorizontalSplit
         anchors.fill: parent
         visible: !root.showLibrary
+        orientation: Qt.Horizontal
+
+        handle: Rectangle {
+            implicitWidth: 6
+            color: SplitHandle.pressed ? root.accent : "transparent"
+            Behavior on color { ColorAnimation { duration: 100 } }
+
+            Rectangle {
+                anchors.centerIn: parent
+                width: 1; height: parent.height
+                color: root.divider
+                opacity: 0.5
+            }
+        }
+
+    SplitView {
+        id: bodyArea
+        SplitView.fillWidth: true
+        SplitView.minimumWidth: 420
         orientation: Qt.Vertical
 
         handle: Rectangle {
@@ -3137,9 +3178,132 @@ ApplicationWindow {
 
     TranscriptionPanel {
             id: transcriptionTrack
-            SplitView.preferredHeight: 200
-            SplitView.minimumHeight: 80
+            SplitView.preferredHeight: visible ? 200 : 0
+            SplitView.minimumHeight: visible ? 80 : 0
             appRoot: root
+        }
+    }
+
+        // ---------- Panel lateral derecho (Capítulos / Exportar / Publicar en KutPod) ----------
+        Rectangle {
+            id: rightSidePanel
+            visible: root.activeRightPanel !== ""
+            SplitView.preferredWidth: visible ? (root.activeRightPanel === "chapters" ? 420 : 480) : 0
+            SplitView.minimumWidth: visible ? 340 : 0
+            SplitView.maximumWidth: 680
+            color: "#22252a"
+            clip: true
+
+            Rectangle {
+                anchors.left: parent.left
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                width: 1
+                color: root.divider
+                z: 5
+            }
+
+            Rectangle {
+                id: rightSideHeader
+                anchors.top: parent.top
+                anchors.left: parent.left
+                anchors.right: parent.right
+                height: 36
+                color: "#2a2d32"
+
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 10; anchors.rightMargin: 8
+                    spacing: 6
+
+                    Button {
+                        visible: root.chaptersTabOpen
+                        text: qsTr("Capítulos")
+                        flat: root.activeRightPanel !== "chapters"
+                        highlighted: root.activeRightPanel === "chapters"
+                        leftPadding: 10; rightPadding: 10; topPadding: 4; bottomPadding: 4
+                        onClicked: root.activeRightPanel = "chapters"
+                    }
+
+                    Button {
+                        visible: root.exportTabOpen
+                        text: qsTr("Exportar")
+                        flat: root.activeRightPanel !== "export"
+                        highlighted: root.activeRightPanel === "export"
+                        leftPadding: 10; rightPadding: 10; topPadding: 4; bottomPadding: 4
+                        onClicked: root.activeRightPanel = "export"
+                    }
+
+                    Button {
+                        visible: root.publishTabOpen
+                        text: publishWindow.editMode ? qsTr("Editar Episodio") : qsTr("Publicar en KutPod")
+                        flat: root.activeRightPanel !== "publish"
+                        highlighted: root.activeRightPanel === "publish"
+                        leftPadding: 10; rightPadding: 10; topPadding: 4; bottomPadding: 4
+                        onClicked: root.activeRightPanel = "publish"
+                    }
+
+                    Item { Layout.fillWidth: true }
+
+                    ToolButton {
+                        text: "✕"
+                        onClicked: root.closeRightTab(root.activeRightPanel)
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("Cerrar pestaña actual")
+                    }
+                }
+
+                Rectangle {
+                    anchors.bottom: parent.bottom
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    height: 1
+                    color: root.divider
+                }
+            }
+
+            Item {
+                anchors.top: rightSideHeader.bottom
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+
+                ChapterEditor {
+                    id: chapterEditorDialog
+                    anchors.fill: parent
+                    appRoot: root
+                    visible: root.activeRightPanel === "chapters"
+                }
+
+                ExportDialog {
+                    id: exportDialog
+                    anchors.fill: parent
+                    appRoot: root
+                    visible: root.activeRightPanel === "export"
+
+                    panelBg:  root.panelBg
+                    panelBg2: root.panelBg2
+                    textPri:  root.textPri
+                    textSec:  root.textSec
+                    divider:  root.divider
+                    accent:   root.accent
+
+                    defaultSampleRate: root.prefSampleRate
+                    defaultBitDepth:   root.prefBitDepth
+                    lastExportPath:    root.lastExportPath
+                    onLastExportPathChanged: root.lastExportPath = lastExportPath
+                    activeLocalPodcast: libraryView.currentPodcast
+                }
+
+                PublishWindow {
+                    id: publishWindow
+                    anchors.fill: parent
+                    appRoot: root
+                    prefSampleRate: root.prefSampleRate
+                    activeLocalPodcast: libraryView.currentPodcast
+                    visible: root.activeRightPanel === "publish"
+                }
+            }
         }
     }
 
@@ -3591,23 +3755,7 @@ ApplicationWindow {
         }
     }
 
-    // ---------- Exportación ----------
-    ExportDialog {
-        id: exportDialog
-
-        panelBg:  root.panelBg
-        panelBg2: root.panelBg2
-        textPri:  root.textPri
-        textSec:  root.textSec
-        divider:  root.divider
-        accent:   root.accent
-
-        defaultSampleRate: root.prefSampleRate
-        defaultBitDepth:   root.prefBitDepth
-        lastExportPath:    root.lastExportPath
-        onLastExportPathChanged: root.lastExportPath = lastExportPath
-        activeLocalPodcast: libraryView.currentPodcast
-    }
+    // ---------- Exportación (ahora en panel lateral derecho) ----------
 
     // ---------- Actualizaciones ----------
     UpdateDialog {
@@ -3627,12 +3775,7 @@ ApplicationWindow {
         onTriggered: UpdateManager.checkForUpdates(true)
     }
 
-    // ---------- Publicación en KutPod ----------
-    PublishWindow {
-        id: publishWindow
-        prefSampleRate: root.prefSampleRate
-        activeLocalPodcast: libraryView.currentPodcast
-    }
+    // ---------- Publicación en KutPod (ahora en panel lateral derecho) ----------
 
     Connections {
         target: ExportManager

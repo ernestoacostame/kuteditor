@@ -447,12 +447,14 @@ ApplicationWindow {
     property int selectedTrack: -1  // Track index that is currently selected
     property var selectedTracks: [] // List of selected track indices
     property bool isManuscriptVisible: false // Control manual de visibilidad del manuscrito
-    property string activeRightPanel: ""    // "", "chapters", "publish"
+    property string activeRightPanel: ""    // "", "chapters", "export", "publish"
     property bool chaptersTabOpen: false
+    property bool exportTabOpen: false
     property bool publishTabOpen: false
 
     function openRightTab(tab) {
         if (tab === "chapters") chaptersTabOpen = true
+        else if (tab === "export") exportTabOpen = true
         else if (tab === "publish") publishTabOpen = true
         activeRightPanel = tab
     }
@@ -460,14 +462,16 @@ ApplicationWindow {
     function closeRightTab(tab) {
         if (tab === "chapters") {
             chaptersTabOpen = false
-            if (activeRightPanel === "chapters") {
-                activeRightPanel = publishTabOpen ? "publish" : ""
-            }
+        } else if (tab === "export") {
+            exportTabOpen = false
         } else if (tab === "publish") {
             publishTabOpen = false
-            if (activeRightPanel === "publish") {
-                activeRightPanel = chaptersTabOpen ? "chapters" : ""
-            }
+        }
+        if (activeRightPanel === tab) {
+            if (chaptersTabOpen) activeRightPanel = "chapters"
+            else if (exportTabOpen) activeRightPanel = "export"
+            else if (publishTabOpen) activeRightPanel = "publish"
+            else activeRightPanel = ""
         }
     }
 
@@ -3459,6 +3463,15 @@ ApplicationWindow {
                     }
 
                     Button {
+                        visible: root.exportTabOpen
+                        text: qsTr("Exportar")
+                        flat: root.activeRightPanel !== "export"
+                        highlighted: root.activeRightPanel === "export"
+                        leftPadding: 10; rightPadding: 10; topPadding: 4; bottomPadding: 4
+                        onClicked: root.activeRightPanel = "export"
+                    }
+
+                    Button {
                         visible: root.publishTabOpen
                         text: publishWindow.editMode ? qsTr("Editar Episodio") : qsTr("Publicar en KutPod")
                         flat: root.activeRightPanel !== "publish"
@@ -3497,6 +3510,26 @@ ApplicationWindow {
                     anchors.fill: parent
                     appRoot: root
                     visible: root.activeRightPanel === "chapters"
+                }
+
+                ExportDialog {
+                    id: exportDialog
+                    anchors.fill: parent
+                    appRoot: root
+                    visible: root.activeRightPanel === "export"
+
+                    panelBg:  root.panelBg
+                    panelBg2: root.panelBg2
+                    textPri:  root.textPri
+                    textSec:  root.textSec
+                    divider:  root.divider
+                    accent:   root.accent
+
+                    defaultSampleRate: root.prefSampleRate
+                    defaultBitDepth:   root.prefBitDepth
+                    lastExportPath:    root.lastExportPath
+                    onLastExportPathChanged: root.lastExportPath = lastExportPath
+                    activeLocalPodcast: libraryView.currentPodcast
                 }
 
                 PublishWindow {
@@ -3943,23 +3976,7 @@ ApplicationWindow {
         }
     }
 
-    // ---------- Exportación ----------
-    ExportDialog {
-        id: exportDialog
-
-        panelBg:  root.panelBg
-        panelBg2: root.panelBg2
-        textPri:  root.textPri
-        textSec:  root.textSec
-        divider:  root.divider
-        accent:   root.accent
-
-        defaultSampleRate: root.prefSampleRate
-        defaultBitDepth:   root.prefBitDepth
-        lastExportPath:    root.lastExportPath
-        onLastExportPathChanged: root.lastExportPath = lastExportPath
-        activeLocalPodcast: libraryView.currentPodcast
-    }
+    // ---------- Exportación (ahora en panel lateral derecho) ----------
 
     // ---------- Actualizaciones ----------
     UpdateDialog {
