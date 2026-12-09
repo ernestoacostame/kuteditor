@@ -85,7 +85,7 @@ jobs:
       - name: Configure & Build
         shell: pwsh
         run: |
-          cmake -S kuteditor_windows -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DHAVE_WHISPER=OFF -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+          cmake -S kuteditor_windows -B build -G Ninja "-DCMAKE_BUILD_TYPE=Release" "-DHAVE_WHISPER=OFF" "-DCMAKE_POLICY_VERSION_MINIMUM=3.5"
           cmake --build build --parallel
 
       - name: Package with windeployqt
