@@ -17,8 +17,8 @@ Rectangle {
 
     color: appRoot.panelBg // Estilo oscuro
 
-    // Solo mostramos el panel si la pista seleccionada tiene transcripción o está en progreso
-    visible: appRoot.isManuscriptVisible && trackIndex >= 0 && (hasData || transcribing)
+    // Controlado por FeatureWhisper y root.isManuscriptVisible
+    visible: FeatureWhisper && appRoot.isManuscriptVisible
 
     property string searchQuery: ""
 
@@ -36,10 +36,16 @@ Rectangle {
         function onTranscriptionStateChanged(idx) {
             if (idx !== transcriptionPanel.trackIndex) return
             transcriptionPanel.refresh()
+            if (transcriptionPanel.transcribing || transcriptionPanel.hasData) {
+                appRoot.isManuscriptVisible = true
+            }
         }
         function onTranscriptionFinished(idx) {
             if (idx !== transcriptionPanel.trackIndex) return
             transcriptionPanel.refresh()
+            if (transcriptionPanel.hasData) {
+                appRoot.isManuscriptVisible = true
+            }
         }
         function onTranscriptionProgressChanged(idx, prog) {
             if (idx !== transcriptionPanel.trackIndex) return
@@ -229,6 +235,30 @@ Rectangle {
                     radius: 4
                 }
             }
+        }
+    }
+
+    // Estado vacío cuando no hay transcripción todavía
+    ColumnLayout {
+        anchors.centerIn: parent
+        spacing: 10
+        visible: !transcriptionPanel.transcribing && !transcriptionPanel.hasData
+
+        Label {
+            Layout.alignment: Qt.AlignHCenter
+            text: transcriptionPanel.trackIndex < 0
+                  ? qsTr("Selecciona una pista para ver o generar su transcripción.")
+                  : qsTr("No hay transcripción para la pista seleccionada.")
+            color: appRoot.textSec
+            font.pixelSize: 13
+        }
+
+        Button {
+            Layout.alignment: Qt.AlignHCenter
+            visible: transcriptionPanel.trackIndex >= 0 && Transcription.available
+            text: qsTr("Transcribir pista")
+            leftPadding: 14; rightPadding: 14; topPadding: 6; bottomPadding: 6
+            onClicked: appRoot.triggerTranscription(transcriptionPanel.trackIndex)
         }
     }
 

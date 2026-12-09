@@ -14,19 +14,21 @@ import KutIcons 1.0
  *
  * Datos pre-rellenados desde ProjectIO.metadata y ChapterModel.
  */
-ApplicationWindow {
+Rectangle {
     id: pubWin
-    title: pubWin.editMode ? qsTr("Editar Episodio") : qsTr("Publicar en KutPod")
-    modality: Qt.WindowModal
-    flags: Qt.Dialog | Qt.WindowTitleHint | Qt.WindowCloseButtonHint
-    visible: false
-    
+    color: "#22252a"
+    clip: true
+    property var appRoot: null
+
     property bool editMode: false
     property string editEpisodeId: ""
     property var activeLocalPodcast: null
-    width: 640
-    height: 780
-    minimumHeight: 780
+
+    function close() {
+        if (appRoot && appRoot.activeRightPanel === "publish") {
+            appRoot.activeRightPanel = ""
+        }
+    }
     
     
 
@@ -250,8 +252,8 @@ ApplicationWindow {
         if (!pubStack.currentItem || pubStack.currentItem.objectName !== "publishFormPage") {
             pubStack.replace(pubStack.currentItem, formPage, StackView.Immediate)
         }
-        show()
-        raise()
+        if (appRoot) appRoot.activeRightPanel = "publish"
+        visible = true
 
         resetForm()
 
@@ -869,6 +871,7 @@ ApplicationWindow {
 
                                 RowLayout {
                                     spacing: 6
+                                    visible: FeatureWhisper
                                     Text {
                                         text: ChapterModel.count > 0 ? "✓" : "—"
                                         color: ChapterModel.count > 0 ? "#2ecc71" : palette.placeholderText
@@ -886,6 +889,7 @@ ApplicationWindow {
                                 }
                                 RowLayout {
                                     spacing: 6
+                                    visible: FeatureWhisper
                                     Text {
                                         text: pubWin.transcriptPath !== "" ? "✓" : "—"
                                         color: pubWin.transcriptPath !== "" ? "#2ecc71" : palette.placeholderText
@@ -904,6 +908,7 @@ ApplicationWindow {
                             }
 
                             Button {
+                                visible: FeatureWhisper
                                 text: pubWin.transcriptPath === ""
                                     ? qsTr("Adjuntar transcripción…")
                                     : qsTr("Cambiar transcripción…")
