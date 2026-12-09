@@ -21,7 +21,7 @@ jobs:
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
             echo "ver=${GITHUB_REF#refs/tags/v}" >> "$GITHUB_OUTPUT"
           else
-            ver=$(grep -oE 'VERSION [0-9]+\.[0-9]+' kuteditor_linux/CMakeLists.txt | awk '{print $2}')
+            ver=$(grep -E '^project\(kuteditor VERSION ' kuteditor_linux/CMakeLists.txt | grep -oE '[0-9]+\.[0-9]+' | head -n1)
             echo "ver=${ver:-2.81}" >> "$GITHUB_OUTPUT"
           fi
 
