@@ -82,6 +82,7 @@ jobs:
         run: |
           VER="${{ needs.version.outputs.ver }}"
           sed -i "s/^pkgver=.*/pkgver=${VER}/" kuteditor_linux/PKGBUILD
+          sed -i "s/-DHAVE_WHISPER=ON/-DHAVE_WHISPER=OFF/" kuteditor_linux/PKGBUILD
           useradd -m builder
           chown -R builder:builder "${GITHUB_WORKSPACE}/kuteditor_linux"
           su builder -c "cd '${GITHUB_WORKSPACE}/kuteditor_linux' && makepkg -f --noconfirm"
@@ -102,7 +103,7 @@ jobs:
       - name: Install Fedora build dependencies
         run: |
           dnf -y install rpm-build gcc-c++ cmake ninja-build git pkgconf-pkg-config \
-            qt6-qtbase-devel qt6-qtdeclarative-devel qt6-qtshadertools-devel \
+            qt6-qtbase-devel qt6-qtbase-private-devel qt6-qtdeclarative-devel qt6-qtshadertools-devel \
             pipewire-jack-audio-connection-kit-devel libsamplerate-devel taglib-devel
 
       - uses: actions/checkout@v4
