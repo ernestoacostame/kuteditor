@@ -88,8 +88,8 @@ WasapiAudioManager::WasapiAudioManager(QObject *parent)
 
     // Crear el enumerador global de dispositivos
     IMMDeviceEnumerator *pEnumerator = nullptr;
-    hr = CoCreateInstance(CLSID_MMDeviceEnumerator, nullptr, CLSCTX_ALL,
-                          IID_IMMDeviceEnumerator, (void**)&pEnumerator);
+    hr = CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL,
+                          __uuidof(IMMDeviceEnumerator), (void**)&pEnumerator);
     if (SUCCEEDED(hr)) {
         m_enumerator = pEnumerator;
     } else {
@@ -198,7 +198,7 @@ void WasapiAudioManager::refreshDevices()
                 // Intentar leer cantidad de canales del MixFormat nativo
                 int channels = 2;
                 IAudioClient *pClient = nullptr;
-                if (SUCCEEDED(pDevice->Activate(IID_IAudioClient, CLSCTX_ALL, nullptr, (void**)&pClient))) {
+                if (SUCCEEDED(pDevice->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr, (void**)&pClient))) {
                     WAVEFORMATEX *pwfx = nullptr;
                     if (SUCCEEDED(pClient->GetMixFormat(&pwfx))) {
                         channels = pwfx->nChannels;
@@ -249,7 +249,7 @@ void WasapiAudioManager::refreshDevices()
 
                 int channels = 2;
                 IAudioClient *pClient = nullptr;
-                if (SUCCEEDED(pDevice->Activate(IID_IAudioClient, CLSCTX_ALL, nullptr, (void**)&pClient))) {
+                if (SUCCEEDED(pDevice->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr, (void**)&pClient))) {
                     WAVEFORMATEX *pwfx = nullptr;
                     if (SUCCEEDED(pClient->GetMixFormat(&pwfx))) {
                         channels = pwfx->nChannels;
@@ -462,7 +462,7 @@ void WasapiAudioManager::connectTrackInput(int trackIndex)
         }
 
         IAudioClient *pClient = nullptr;
-        hr = pDevice->Activate(IID_IAudioClient, CLSCTX_ALL, nullptr, (void**)&pClient);
+        hr = pDevice->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr, (void**)&pClient);
         if (FAILED(hr)) {
             qWarning() << "[WASAPI] No se pudo activar IAudioClient de captura:" << hr;
             SafeRelease(&pDevice);
@@ -501,7 +501,7 @@ void WasapiAudioManager::connectTrackInput(int trackIndex)
         pClient->GetBufferSize(&bufferFrames);
 
         IAudioCaptureClient *pCapture = nullptr;
-        hr = pClient->GetService(IID_IAudioCaptureClient, (void**)&pCapture);
+        hr = pClient->GetService(__uuidof(IAudioCaptureClient), (void**)&pCapture);
         if (FAILED(hr)) {
             qWarning() << "[WASAPI] Error al obtener el servicio IAudioCaptureClient:" << hr;
             SafeRelease(&pClient);
@@ -602,7 +602,7 @@ void WasapiAudioManager::connectPlaybackOutput()
     }
 
     IAudioClient *pClient = nullptr;
-    hr = pDevice->Activate(IID_IAudioClient, CLSCTX_ALL, nullptr, (void**)&pClient);
+    hr = pDevice->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr, (void**)&pClient);
     if (FAILED(hr)) {
         qWarning() << "[WASAPI] No se pudo activar IAudioClient de salida:" << hr;
         SafeRelease(&pDevice);
@@ -641,7 +641,7 @@ void WasapiAudioManager::connectPlaybackOutput()
     pClient->GetBufferSize(&bufferFrames);
 
     IAudioRenderClient *pRender = nullptr;
-    hr = pClient->GetService(IID_IAudioRenderClient, (void**)&pRender);
+    hr = pClient->GetService(__uuidof(IAudioRenderClient), (void**)&pRender);
     if (FAILED(hr)) {
         qWarning() << "[WASAPI] Falló GetService IAudioRenderClient:" << hr;
         SafeRelease(&pClient);
