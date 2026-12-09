@@ -2591,7 +2591,8 @@ void TrackModel::readMixSegment(int index, qint64 startFrame, int nFrames,
   }
 
   const Track &t = m_tracks[index];
-  const int ch = t.sources.isEmpty() ? 2 : t.sources.first().channels;
+  // La salida es SIEMPRE estéreo entrelazado (L,R por frame): es lo que espera AudioEngine.
+  constexpr int ch = 2;
 
   // Inicializar a silencio
   std::memset(outBuf, 0, sizeof(float) * nFrames * ch);
@@ -2629,6 +2630,7 @@ void TrackModel::readMixSegment(int index, qint64 startFrame, int nFrames,
     const float *srcBuf = src.samplesConstData() + srcOffset * src.channels;
     float *dst = outBuf + (ovStart - startFrame) * ch;
     const int srcCh = src.channels;
+    if (srcCh < 1) continue;
 
     // Determinar wet/dry del denoiser si aplica
     const float *wetBuf = nullptr;
