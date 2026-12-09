@@ -15,12 +15,14 @@ find_package(Qt6 6.7 REQUIRED COMPONENTS
     Quick
     QuickControls2
     Gui
-    GuiPrivate
     Widgets
     Concurrent
     ShaderTools
     Network
 )
+if(NOT TARGET Qt6::GuiPrivate)
+    find_package(Qt6GuiPrivate QUIET)
+endif()
 
 # ---------------------------------------------------------------------------
 # WASAPI (Windows)
@@ -331,13 +333,17 @@ target_link_libraries(kuteditor
     Qt6::Quick
     Qt6::QuickControls2
     Qt6::Gui
-    Qt6::GuiPrivate
     Qt6::Widgets
     Qt6::Concurrent
     Qt6::ShaderTools
     Qt6::Network
     rnnoise
 )
+if(TARGET Qt6::GuiPrivate)
+    target_link_libraries(kuteditor PRIVATE Qt6::GuiPrivate)
+elseif(DEFINED Qt6Gui_PRIVATE_INCLUDE_DIRS)
+    target_include_directories(kuteditor PRIVATE ${Qt6Gui_PRIVATE_INCLUDE_DIRS})
+endif()
 
 # Enlace de APIs del sistema Windows (COM, multimedia)
 target_link_libraries(kuteditor PRIVATE ole32 oleaut32 uuid avrt)

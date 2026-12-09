@@ -30,7 +30,7 @@ find_package(Qt6 6.7 REQUIRED COMPONENTS
     Network
 )
 if(NOT TARGET Qt6::GuiPrivate)
-    find_package(Qt6GuiPrivate REQUIRED)
+    find_package(Qt6GuiPrivate QUIET)
 endif()
 
 # ---------------------------------------------------------------------------
@@ -384,13 +384,17 @@ target_link_libraries(kuteditor
     Qt6::Quick
     Qt6::QuickControls2
     Qt6::Gui
-    Qt6::GuiPrivate
     Qt6::Widgets
     Qt6::Concurrent
     Qt6::ShaderTools
     Qt6::Network
     rnnoise
 )
+if(TARGET Qt6::GuiPrivate)
+    target_link_libraries(kuteditor PRIVATE Qt6::GuiPrivate)
+elseif(DEFINED Qt6Gui_PRIVATE_INCLUDE_DIRS)
+    target_include_directories(kuteditor PRIVATE ${Qt6Gui_PRIVATE_INCLUDE_DIRS})
+endif()
 
 if(HAVE_DEEPFILTERNET AND DEEPFILTER_LIB)
     target_link_libraries(kuteditor PRIVATE ${DEEPFILTER_LIB})

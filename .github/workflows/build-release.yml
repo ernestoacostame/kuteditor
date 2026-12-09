@@ -31,11 +31,14 @@ jobs:
     container:
       image: debian:trixie
     steps:
-      - name: Install base tools
+      - name: Install Debian build dependencies
         run: |
           apt-get update
           apt-get install -y --no-install-recommends \
-            ca-certificates git build-essential devscripts debhelper dpkg-dev equivs xz-utils
+            ca-certificates git build-essential devscripts debhelper dpkg-dev xz-utils \
+            cmake pkgconf qt6-base-dev qt6-base-private-dev qt6-declarative-dev \
+            qt6-shadertools-dev qt6-tools-dev qt6-tools-dev-tools \
+            libjack-jackd2-dev librnnoise-dev libsamplerate0-dev libtag-dev
 
       - uses: actions/checkout@v4
 
@@ -47,15 +50,10 @@ jobs:
           tar -C /tmp/pkg -cJf /tmp/pkg/kuteditor_${VER}.orig.tar.xz kuteditor-${VER}
           sed -i "1s|^kuteditor (.*)|kuteditor (${VER}-1)|" /tmp/pkg/kuteditor-${VER}/debian/changelog
 
-      - name: Install Debian build dependencies
-        run: |
-          cd /tmp/pkg/kuteditor-${{ needs.version.outputs.ver }}
-          mk-build-deps -i -r debian/control -t "apt-get -y --no-install-recommends"
-
       - name: Build .deb package
         run: |
           cd /tmp/pkg/kuteditor-${{ needs.version.outputs.ver }}
-          dpkg-buildpackage -us -uc -b
+          dpkg-buildpackage -us -uc -b -d
           mkdir -p "${GITHUB_WORKSPACE}/dist-linux"
           cp /tmp/pkg/kuteditor_${{ needs.version.outputs.ver }}-1_*.deb "${GITHUB_WORKSPACE}/dist-linux/"
           cd "${GITHUB_WORKSPACE}/dist-linux"
@@ -107,11 +105,14 @@ jobs:
 
   macos-arm64:
     needs: version
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
 
       - name: Install Homebrew dependencies
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_UPGRADE: "1"
         run: brew install pkg-config libsamplerate taglib
 
       - name: Install Qt6
@@ -131,8 +132,18 @@ jobs:
       - name: Deploy & Create DMG
         run: |
           VER="${{ needs.version.outputs.ver }}"
-          macdeployqt build/kuteditor.app -qmldir=kuteditor_macos/src/ui -dmg
-          mv build/kuteditor.dmg "KutEditor-${VER}-macos-arm64.dmg"
+          mkdir -p build/kuteditor.app/Contents/Frameworks
+          if [ -d "build/_deps/sparkle-src/Sparkle.framework" ]; then
+            cp -R build/_deps/sparkle-src/Sparkle.framework build/kuteditor.app/Contents/Frameworks/
+          fi
+          if [ -f build/kuteditor.app/Contents/MacOS/libdeepfilter.dylib ]; then
+            install_name_tool -id "@executable_path/libdeepfilter.dylib" build/kuteditor.app/Contents/MacOS/libdeepfilter.dylib
+          fi
+          macdeployqt build/kuteditor.app -qmldir=kuteditor_macos/src/ui
+          cp build/Info.plist build/kuteditor.app/Contents/Info.plist
+          python3 kuteditor_macos/fix_dependencies.py build/kuteditor.app || true
+          codesign --force --deep --options runtime --entitlements kuteditor_macos/src/kuteditor.entitlements --sign - build/kuteditor.app
+          hdiutil create -volname "KutEditor" -srcfolder build/kuteditor.app -ov -format UDZO "KutEditor-${VER}-macos-arm64.dmg"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -144,9 +155,6 @@ jobs:
     runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
-
-      - name: Install Homebrew dependencies
-        run: brew install pkg-config libsamplerate taglib
 
       - name: Install Qt6
         uses: jurplel/install-qt-action@v4
@@ -165,8 +173,18 @@ jobs:
       - name: Deploy & Create DMG
         run: |
           VER="${{ needs.version.outputs.ver }}"
-          macdeployqt build/kuteditor.app -qmldir=kuteditor_macos_intel/src/ui -dmg
-          mv build/kuteditor.dmg "KutEditor-${VER}-macos-intel.dmg"
+          mkdir -p build/kuteditor.app/Contents/Frameworks
+          if [ -d "build/_deps/sparkle-src/Sparkle.framework" ]; then
+            cp -R build/_deps/sparkle-src/Sparkle.framework build/kuteditor.app/Contents/Frameworks/
+          fi
+          if [ -f build/kuteditor.app/Contents/MacOS/libdeepfilter.dylib ]; then
+            install_name_tool -id "@executable_path/libdeepfilter.dylib" build/kuteditor.app/Contents/MacOS/libdeepfilter.dylib
+          fi
+          install_name_tool -add_rpath "@executable_path/../Frameworks" build/kuteditor.app/Contents/MacOS/kuteditor 2>/dev/null || true
+          macdeployqt build/kuteditor.app -qmldir=kuteditor_macos_intel/src/ui
+          cp build/Info.plist build/kuteditor.app/Contents/Info.plist
+          codesign --force --deep --options runtime --entitlements kuteditor_macos_intel/src/kuteditor.entitlements --sign - build/kuteditor.app
+          hdiutil create -volname "KutEditor" -srcfolder build/kuteditor.app -ov -format UDZO "KutEditor-${VER}-macos-intel.dmg"
 
       - uses: actions/upload-artifact@v4
         with:
