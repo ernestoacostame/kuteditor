@@ -26,6 +26,17 @@ if(NOT TARGET Qt6::GuiPrivate)
     find_package(Qt6GuiPrivate QUIET)
 endif()
 
+# macOS 26 (Tahoe) SDK removed AGL.framework; strip legacy -framework AGL from Qt6 targets
+foreach(_qt_target IN ITEMS WrapOpenGL::WrapOpenGL Qt6::Gui Qt6::OpenGL)
+    if(TARGET ${_qt_target})
+        get_target_property(_qt_libs ${_qt_target} INTERFACE_LINK_LIBRARIES)
+        if(_qt_libs)
+            list(FILTER _qt_libs EXCLUDE REGEX "AGL")
+            set_target_properties(${_qt_target} PROPERTIES INTERFACE_LINK_LIBRARIES "${_qt_libs}")
+        endif()
+    endif()
+endforeach()
+
 # ---------------------------------------------------------------------------
 # CoreAudio (macOS)
 # ---------------------------------------------------------------------------
