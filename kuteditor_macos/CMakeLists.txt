@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.16)
-project(kuteditor VERSION 2.83 LANGUAGES C CXX)
-set(CPACK_PACKAGE_VERSION "2.83")
+project(kuteditor VERSION 2.84 LANGUAGES C CXX)
+set(CPACK_PACKAGE_VERSION "2.84")
 
 set(CMAKE_OSX_DEPLOYMENT_TARGET "15.0" CACHE STRING "Minimum macOS version" FORCE)
 
