@@ -94,6 +94,31 @@ jobs:
           name: kuteditor-archlinux-x86_64
           path: dist-arch/*
 
+  linux-flatpak:
+    needs: version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Flatpak & Flatpak Builder
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y flatpak flatpak-builder
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user -y flathub org.kde.Platform//6.8 org.kde.Sdk//6.8
+
+      - name: Build Flatpak bundle
+        run: |
+          VER="${{ needs.version.outputs.ver }}"
+          flatpak-builder --user --repo=flatpak-repo --force-clean flatpak-build kuteditor_linux/flatpak/org.kutstudio.KutEditor.yml
+          mkdir -p "${GITHUB_WORKSPACE}/dist-flatpak"
+          flatpak build-bundle flatpak-repo "${GITHUB_WORKSPACE}/dist-flatpak/kuteditor-${VER}-x86_64.flatpak" org.kutstudio.KutEditor
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kuteditor-flatpak-x86_64
+          path: dist-flatpak/*
+
   linux-rpm:
     needs: version
     runs-on: ubuntu-latest
@@ -280,7 +305,7 @@ jobs:
           path: KutEditor-*-macos-intel.dmg
 
   release:
-    needs: [version, linux-debian, linux-archlinux, linux-rpm, windows-x64, macos-arm64, macos-intel]
+    needs: [version, linux-debian, linux-archlinux, linux-flatpak, linux-rpm, windows-x64, macos-arm64, macos-intel]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>org.kutstudio.KutEditor</id>
+  <metadata_license>FSFAP</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>KUT Editor</name>
+  <summary>Editor multipista de podcasts nativo con soporte JACK/PipeWire y Qt6</summary>
+  <description>
+    <p>
+      KUT Editor es un DAW y editor de audio multipista diseñado específicamente para la creación,
+      edición, masterización y publicación de podcasts (Podcasting 2.0, capítulos ID3v2 e integración con KutPod).
+    </p>
+  </description>
+  <url type="homepage">https://kutstudio.org/kuteditor.html</url>
+  <url type="bugtracker">https://github.com/ernestoacostame/kuteditor/issues</url>
+  <launchable type="desktop-id">org.kutstudio.KutEditor.desktop</launchable>
+  <provides>
+    <binary>kuteditor</binary>
+  </provides>
+  <content_rating type="oars-1.1" />
+</component>

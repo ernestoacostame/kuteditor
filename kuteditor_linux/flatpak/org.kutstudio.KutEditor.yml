@@ -1,0 +1,55 @@
+app-id: org.kutstudio.KutEditor
+runtime: org.kde.Platform
+runtime-version: '6.8'
+sdk: org.kde.Sdk
+command: kuteditor
+
+finish-args:
+  - --share=ipc
+  - --share=network
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --socket=pulseaudio
+  - --device=dri
+  - --filesystem=xdg-run/pipewire-0
+  - --filesystem=home
+  - --env=LD_LIBRARY_PATH=/app/lib:/usr/lib/x86_64-linux-gnu/pipewire-0.3/jack
+
+modules:
+  - name: taglib
+    buildsystem: cmake-ninja
+    config-opts:
+      - -DCMAKE_BUILD_TYPE=Release
+      - -DBUILD_SHARED_LIBS=ON
+      - -DWITH_ZLIB=ON
+    sources:
+      - type: archive
+        url: https://taglib.org/releases/taglib-2.0.2.tar.gz
+        sha256: 0de288d7fe34ba133199fd8512f19cc1100196826eafcb67a33b224ec3a59737
+
+  - name: libsamplerate
+    buildsystem: cmake-ninja
+    config-opts:
+      - -DCMAKE_BUILD_TYPE=Release
+      - -DBUILD_SHARED_LIBS=ON
+      - -DBUILD_TESTING=OFF
+    sources:
+      - type: archive
+        url: https://github.com/libsndfile/libsamplerate/releases/download/0.2.2/libsamplerate-0.2.2.tar.xz
+        sha256: 3258da280511d24b49d6b08615bbe824d0cacc9842b0e4caf11c52cf2b043893
+
+  - name: kuteditor
+    buildsystem: cmake-ninja
+    subdir: kuteditor_linux
+    config-opts:
+      - -DCMAKE_BUILD_TYPE=Release
+      - -DHAVE_WHISPER=OFF
+    post-install:
+      - install -Dm644 kuteditor_linux/resources/kuteditor.desktop /app/share/applications/org.kutstudio.KutEditor.desktop
+      - sed -i 's/^Icon=kuteditor$/Icon=org.kutstudio.KutEditor/' /app/share/applications/org.kutstudio.KutEditor.desktop
+      - install -Dm644 kuteditor_linux/resources/kuteditor.svg /app/share/icons/hicolor/scalable/apps/org.kutstudio.KutEditor.svg
+      - install -Dm644 kuteditor_linux/flatpak/org.kutstudio.KutEditor.metainfo.xml /app/share/metainfo/org.kutstudio.KutEditor.metainfo.xml
+      - rm -f /app/share/applications/kuteditor.desktop /app/share/icons/hicolor/scalable/apps/kuteditor.svg
+    sources:
+      - type: dir
+        path: ../..
