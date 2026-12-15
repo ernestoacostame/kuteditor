@@ -15,12 +15,16 @@ find_package(Qt6 6.7 REQUIRED COMPONENTS
     Quick
     QuickControls2
     Gui
-    GuiPrivate
     Widgets
     Concurrent
     ShaderTools
     Network
 )
+find_package(Qt6GuiPrivate QUIET)
+if(NOT TARGET Qt6::GuiPrivate AND DEFINED Qt6Gui_PRIVATE_INCLUDE_DIRS)
+    target_include_directories(kuteditor PRIVATE ${Qt6Gui_PRIVATE_INCLUDE_DIRS})
+endif()
+
 if(UNIX AND NOT APPLE)
     find_package(Qt6 REQUIRED COMPONENTS DBus)
 endif()
@@ -354,13 +358,17 @@ target_link_libraries(kuteditor
     Qt6::Quick
     Qt6::QuickControls2
     Qt6::Gui
-    Qt6::GuiPrivate
+    $<$<TARGET_EXISTS:Qt6::GuiPrivate>:Qt6::GuiPrivate>
     Qt6::Widgets
     Qt6::Concurrent
     Qt6::ShaderTools
     Qt6::Network
     rnnoise
 )
+
+if(NOT TARGET Qt6::GuiPrivate AND DEFINED Qt6Gui_PRIVATE_INCLUDE_DIRS)
+    target_include_directories(kuteditor PRIVATE ${Qt6Gui_PRIVATE_INCLUDE_DIRS})
+endif()
 
 if(UNIX AND NOT APPLE)
     target_link_libraries(kuteditor PRIVATE Qt6::DBus)
