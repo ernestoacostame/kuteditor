@@ -13,7 +13,7 @@ finish-args:
   - --device=dri
   - --filesystem=xdg-run/pipewire-0
   - --filesystem=home
-  - --env=LD_LIBRARY_PATH=/app/lib:/usr/lib/x86_64-linux-gnu/pipewire-0.3/jack
+  - --env=LD_LIBRARY_PATH=/app/lib:/app/lib/kuteditor:/usr/lib/x86_64-linux-gnu/pipewire-0.3/jack
 
 modules:
   - name: utfcpp
@@ -63,11 +63,10 @@ modules:
       - -DCMAKE_BUILD_TYPE=Release
       - -DHAVE_WHISPER=OFF
     post-install:
-      - install -Dm644 kuteditor_linux/resources/kuteditor.desktop /app/share/applications/org.kutstudio.KutEditor.desktop
+      - mv /app/share/applications/kuteditor.desktop /app/share/applications/org.kutstudio.KutEditor.desktop
       - sed -i 's/^Icon=kuteditor$/Icon=org.kutstudio.KutEditor/' /app/share/applications/org.kutstudio.KutEditor.desktop
-      - install -Dm644 kuteditor_linux/resources/kuteditor.svg /app/share/icons/hicolor/scalable/apps/org.kutstudio.KutEditor.svg
-      - install -Dm644 kuteditor_linux/flatpak/org.kutstudio.KutEditor.metainfo.xml /app/share/metainfo/org.kutstudio.KutEditor.metainfo.xml
-      - rm -f /app/share/applications/kuteditor.desktop /app/share/icons/hicolor/scalable/apps/kuteditor.svg
+      - mv /app/share/icons/hicolor/scalable/apps/kuteditor.svg /app/share/icons/hicolor/scalable/apps/org.kutstudio.KutEditor.svg
+      - install -Dm644 flatpak/org.kutstudio.KutEditor.metainfo.xml /app/share/metainfo/org.kutstudio.KutEditor.metainfo.xml
     sources:
       - type: dir
         path: ../..
