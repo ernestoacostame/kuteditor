@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.16)
-project(kuteditor VERSION 2.82 LANGUAGES C CXX)
-set(CPACK_PACKAGE_VERSION "2.82")
+project(kuteditor VERSION 2.83 LANGUAGES C CXX)
+set(CPACK_PACKAGE_VERSION "2.83")
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -259,7 +259,7 @@ if(HAVE_KUTPOD)
 endif()
 list(APPEND HEADERS src/net/UpdateManager.h)
 
-add_executable(kuteditor ${SOURCES} ${HEADERS})
+add_executable(kuteditor WIN32 ${SOURCES} ${HEADERS})
 
 # ── Compile GPU mipmap compute shader to .qsb ──
 qt_add_shaders(kuteditor "mipmap_compute_shader"

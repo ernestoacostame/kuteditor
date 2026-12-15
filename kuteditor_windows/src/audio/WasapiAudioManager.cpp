@@ -694,9 +694,10 @@ void WasapiAudioManager::runAudioThread()
     CoInitializeEx(nullptr, COINIT_MULTITHREADED);
 
     // Ajustar prioridad multimedia en Windows (Pro Audio)
-    HANDLE hTask = AvSetMmThreadCharacteristicsW(L"Pro Audio", nullptr);
+    DWORD taskIndex = 0;
+    HANDLE hTask = AvSetMmThreadCharacteristicsW(L"Pro Audio", &taskIndex);
     if (!hTask) {
-        hTask = AvSetMmThreadCharacteristicsW(L"Audio", nullptr);
+        hTask = AvSetMmThreadCharacteristicsW(L"Audio", &taskIndex);
     }
 
     while (m_threadActive.load()) {
