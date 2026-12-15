@@ -16,6 +16,17 @@ finish-args:
   - --env=LD_LIBRARY_PATH=/app/lib:/usr/lib/x86_64-linux-gnu/pipewire-0.3/jack
 
 modules:
+  - name: utfcpp
+    buildsystem: cmake-ninja
+    config-opts:
+      - -DCMAKE_BUILD_TYPE=Release
+      - -DUTF8_TESTS=OFF
+      - -DUTF8_SAMPLES=OFF
+    sources:
+      - type: archive
+        url: https://github.com/nemtrif/utfcpp/archive/refs/tags/v4.0.6.tar.gz
+        sha256: 6920a6a5d6a04b9a89b2a89af7132f8acefd46e0c2a7b190350539e9213816c0
+
   - name: taglib
     buildsystem: cmake-ninja
     config-opts:
