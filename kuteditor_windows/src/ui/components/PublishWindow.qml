@@ -46,6 +46,14 @@ Rectangle {
     property bool   _publishing: false
     // Portada temporal exclusiva para este episodio (no reemplaza la del proyecto ni la del podcast)
     property string customEpisodeCoverPath: ""
+    // Capítulos cargados desde JSON cuando no hay capítulos en el editor
+    property var    customChapters: []
+    property string customChaptersPath: ""
+    property string chaptersJsonError: ""
+    // Pista con transcripción Whisper detectada (-1 si no hay)
+    property int    _detectedWhisperTrack: -1
+    // Evita sobrescribir el borrador del formulario al cerrar y reabrir la pestaña
+    property bool   _formPopulated: false
     // Episodio/temporada detectados desde KutPod (último ep + 1)
     property int _kutpodNextEpisode: -1
     property int _kutpodSeason: -1
@@ -60,8 +68,101 @@ Rectangle {
         _episodeUrl = ""
         _publishing = false
         customEpisodeCoverPath = ""
+        customChapters = []
+        customChaptersPath = ""
+        chaptersJsonError = ""
         _kutpodNextEpisode = -1
         _kutpodSeason = -1
+    }
+
+    function _refreshWhisperDetection() {
+        if (!FeatureWhisper) {
+            _detectedWhisperTrack = -1
+            return
+        }
+        for (let i = 0; i < TrackModel.count; i++) {
+            if (Transcription.hasTranscription(i)) {
+                _detectedWhisperTrack = i
+                return
+            }
+        }
+        _detectedWhisperTrack = -1
+    }
+
+    function loadChaptersJson(path) {
+        chaptersJsonError = ""
+        if (!path || path === "") {
+            customChapters = []
+            customChaptersPath = ""
+            return
+        }
+        try {
+            const raw = FileHelper.readTextFile(path)
+            if (!raw || raw.trim() === "") {
+                customChapters = []
+                customChaptersPath = ""
+                chaptersJsonError = qsTr("El archivo JSON está vacío.")
+                return
+            }
+            const parsed = JSON.parse(raw)
+            const arr = Array.isArray(parsed)
+                ? parsed
+                : (parsed && Array.isArray(parsed.chapters) ? parsed.chapters : null)
+            if (!arr || arr.length === 0) {
+                customChapters = []
+                customChaptersPath = ""
+                chaptersJsonError = qsTr("El JSON no contiene capítulos válidos.")
+                return
+            }
+            const normalized = []
+            for (let i = 0; i < arr.length; i++) {
+                const item = arr[i]
+                if (!item || typeof item !== "object") continue
+                const st = Number(item.startTime)
+                const title = item.title !== undefined ? String(item.title) : ""
+                if (!isFinite(st) || st < 0 || title.trim() === "") continue
+                const entry = { startTime: st, title: title }
+                if (item.url && String(item.url).trim() !== "") entry.url = String(item.url)
+                if (item.img && String(item.img).trim() !== "") entry.img = String(item.img)
+                else if (item.artwork && String(item.artwork).trim() !== "") entry.img = String(item.artwork)
+                normalized.push(entry)
+            }
+            if (normalized.length === 0) {
+                customChapters = []
+                customChaptersPath = ""
+                chaptersJsonError = qsTr("No se encontraron capítulos con startTime y title.")
+                return
+            }
+            normalized.sort(function(a, b) { return a.startTime - b.startTime })
+            customChapters = normalized
+            customChaptersPath = path
+        } catch (e) {
+            customChapters = []
+            customChaptersPath = ""
+            chaptersJsonError = qsTr("JSON inválido: %1").arg(e.message)
+        }
+    }
+
+    Connections {
+        target: Transcription
+        function onTranscriptionFinished() { pubWin._refreshWhisperDetection() }
+        function onTranscriptionStateChanged() { pubWin._refreshWhisperDetection() }
+    }
+    Connections {
+        target: ProjectIO
+        function onProjectLoaded() {
+            pubWin._formPopulated = false
+            pubWin.resetState()
+        }
+    }
+    Connections {
+        target: TrackModel
+        function onCountChanged() {
+            if (TrackModel.count === 0) {
+                pubWin._formPopulated = false
+                pubWin.resetState()
+            }
+        }
     }
 
     function _normalizeName(str) {
@@ -211,7 +312,11 @@ Rectangle {
         if (!pubWin.editMode) {
             pubWin.transcriptPath = ""
             pubWin.customEpisodeCoverPath = ""
+            pubWin.customChapters = []
+            pubWin.customChaptersPath = ""
+            pubWin.chaptersJsonError = ""
         }
+        pubWin._refreshWhisperDetection()
     }
 
     // Timer de reintento: si tras abrir la ventana _selectedPodcastId sigue
@@ -244,6 +349,7 @@ Rectangle {
         _selectedPodcastId = ""
         _selectedPodcastName = ""
 
+        const wasOnForm = pubStack.currentItem && pubStack.currentItem.objectName === "publishFormPage"
         if (pubStack.depth > 1) {
             pubStack.pop(null, StackView.Immediate)
         }
@@ -252,7 +358,15 @@ Rectangle {
         }
         if (appRoot) appRoot.openRightTab("publish")
 
-        resetForm()
+        if (pubWin.editMode) {
+            resetForm()
+            _formPopulated = false
+        } else if (!_formPopulated || !wasOnForm) {
+            resetForm()
+            _formPopulated = true
+        } else {
+            _refreshWhisperDetection()
+        }
 
         if (KutPod.loggedIn) {
             KutPod.fetchPodcasts()
@@ -901,49 +1015,78 @@ Rectangle {
 
                                 RowLayout {
                                     spacing: 6
-                                    visible: FeatureWhisper
+                                    readonly property bool hasEditor: ChapterModel.count > 0
+                                    readonly property bool hasJson: !hasEditor && pubWin.customChapters.length > 0
+                                    readonly property bool hasAny: hasEditor || hasJson
                                     Text {
-                                        text: ChapterModel.count > 0 ? "✓" : "—"
-                                        color: ChapterModel.count > 0 ? "#2ecc71" : palette.placeholderText
+                                        text: parent.hasAny ? "✓" : "—"
+                                        color: parent.hasAny ? "#2ecc71" : palette.placeholderText
                                         font.bold: true; font.pixelSize: 13
                                     }
                                     Label {
                                         color: palette.text
                                         font.pixelSize: 11
-                                        text: ChapterModel.count > 0
+                                        text: parent.hasEditor
                                             ? qsTr("%1 capítulos (con imágenes locales se suben al servidor)").arg(ChapterModel.count)
-                                            : qsTr("Sin capítulos")
+                                            : (parent.hasJson
+                                                ? qsTr("%1 capítulos (JSON: %2)").arg(pubWin.customChapters.length).arg(FileHelper.fileName(pubWin.customChaptersPath))
+                                                : qsTr("Sin capítulos"))
                                         elide: Text.ElideRight
                                         Layout.fillWidth: true
                                     }
                                 }
+                                Label {
+                                    visible: ChapterModel.count === 0 && pubWin.chaptersJsonError !== ""
+                                    text: pubWin.chaptersJsonError
+                                    color: "#e74c3c"
+                                    font.pixelSize: 10
+                                    wrapMode: Text.WordWrap
+                                    Layout.fillWidth: true
+                                }
                                 RowLayout {
                                     spacing: 6
-                                    visible: FeatureWhisper
+                                    readonly property bool hasManual: pubWin.transcriptPath !== ""
+                                    readonly property bool hasWhisper: !hasManual && FeatureWhisper && pubWin._detectedWhisperTrack >= 0
+                                    readonly property bool hasAny: hasManual || hasWhisper
                                     Text {
-                                        text: pubWin.transcriptPath !== "" ? "✓" : "—"
-                                        color: pubWin.transcriptPath !== "" ? "#2ecc71" : palette.placeholderText
+                                        text: parent.hasAny ? "✓" : "—"
+                                        color: parent.hasAny ? "#2ecc71" : palette.placeholderText
                                         font.bold: true; font.pixelSize: 13
                                     }
                                     Label {
                                         color: palette.text
                                         font.pixelSize: 11
-                                        text: pubWin.transcriptPath !== ""
+                                        text: parent.hasManual
                                             ? qsTr("Transcripción adjunta: %1").arg(FileHelper.fileName(pubWin.transcriptPath))
-                                            : qsTr("Sin transcripción")
+                                            : (parent.hasWhisper
+                                                ? qsTr("Transcripción detectada (Whisper)")
+                                                : qsTr("Sin transcripción"))
                                         elide: Text.ElideMiddle
-                                        Layout.maximumWidth: 160
+                                        Layout.maximumWidth: 180
                                     }
                                 }
                             }
 
-                            Button {
-                                visible: FeatureWhisper
-                                text: pubWin.transcriptPath === ""
-                                    ? qsTr("Adjuntar transcripción…")
-                                    : qsTr("Cambiar transcripción…")
-                                leftPadding: 14; rightPadding: 14; topPadding: 6; bottomPadding: 6
-                                onClicked: transcriptPicker.open()
+                            ColumnLayout {
+                                spacing: 6
+                                Layout.fillWidth: true
+
+                                Button {
+                                    visible: ChapterModel.count === 0
+                                    text: pubWin.customChapters.length === 0
+                                        ? qsTr("Adjuntar capítulos (JSON)…")
+                                        : qsTr("Cambiar capítulos (JSON)…")
+                                    leftPadding: 12; rightPadding: 12; topPadding: 5; bottomPadding: 5
+                                    onClicked: chaptersJsonPicker.open()
+                                }
+
+                                Button {
+                                    text: pubWin.transcriptPath === ""
+                                        ? qsTr("Adjuntar transcripción…")
+                                        : qsTr("Cambiar transcripción…")
+                                    leftPadding: 12; rightPadding: 12; topPadding: 5; bottomPadding: 5
+                                    onClicked: transcriptPicker.open()
+                                }
                             }
                         }
                     }
@@ -954,6 +1097,15 @@ Rectangle {
                         nameFilters: [qsTr("Imágenes (*.jpg *.jpeg *.png *.webp)")]
                         onAccepted: {
                             pubWin.customEpisodeCoverPath = FileHelper.urlToLocalFile(selectedFile.toString())
+                        }
+                    }
+
+                    FileDialog {
+                        id: chaptersJsonPicker
+                        title: qsTr("Seleccionar JSON de capítulos")
+                        nameFilters: [qsTr("JSON (*.json)")]
+                        onAccepted: {
+                            pubWin.loadChaptersJson(FileHelper.urlToLocalFile(selectedFile.toString()))
                         }
                     }
 
@@ -1167,15 +1319,30 @@ Rectangle {
             metadata:      metadata
         }
 
-        // Capítulos con paths absolutos para img
+        // Capítulos con paths absolutos para img (editor o JSON externo)
         const chapters = []
-        const chaptersJson = ChapterModel.toJson()
-        for (let i = 0; i < chaptersJson.length; i++) {
-            const c = chaptersJson[i]
-            const localImg = ChapterModel.chapterArtwork(i)
-            if (localImg && localImg !== "")
-                c.img = localImg
-            chapters.push(c)
+        if (ChapterModel.count > 0) {
+            const chaptersJson = ChapterModel.toJson()
+            for (let i = 0; i < chaptersJson.length; i++) {
+                const c = chaptersJson[i]
+                const localImg = ChapterModel.chapterArtwork(i)
+                if (localImg && localImg !== "")
+                    c.img = localImg
+                chapters.push(c)
+            }
+        } else if (pubWin.customChapters.length > 0) {
+            for (let i = 0; i < pubWin.customChapters.length; i++) {
+                chapters.push(pubWin.customChapters[i])
+            }
+        }
+
+        // Transcripción: archivo manual o exportación automática desde Whisper
+        let effectiveTranscriptPath = pubWin.transcriptPath
+        if (effectiveTranscriptPath === "" && FeatureWhisper && pubWin._detectedWhisperTrack >= 0) {
+            const srtPath = tmpDir + "/" + safeTitle + ".srt"
+            if (Transcription.exportSRT(pubWin._detectedWhisperTrack, srtPath)) {
+                effectiveTranscriptPath = srtPath
+            }
         }
 
         const durationSecs = Math.max(0, Math.round(AudioEngine.totalTime || 0))
@@ -1193,7 +1360,7 @@ Rectangle {
             duration_secs:  durationSecs,
             audioPath:      _tmpExportPath,
             coverPath:      pubWin.customEpisodeCoverPath,
-            transcriptPath: pubWin.transcriptPath,
+            transcriptPath: effectiveTranscriptPath,
             chapters:       chapters
         }
 
