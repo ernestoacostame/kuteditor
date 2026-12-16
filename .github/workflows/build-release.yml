@@ -15,7 +15,7 @@ jobs:
     outputs:
       ver: ${{ steps.get_ver.outputs.ver }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - id: get_ver
         run: |
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
@@ -40,7 +40,7 @@ jobs:
             qt6-shadertools-dev qt6-tools-dev qt6-tools-dev-tools \
             libjack-jackd2-dev librnnoise-dev libsamplerate0-dev libtag-dev
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Prepare Debian source tree
         run: |
@@ -59,7 +59,7 @@ jobs:
           cd "${GITHUB_WORKSPACE}/dist-linux"
           sha256sum *.deb > SHA256SUMS.txt
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: kuteditor-debian-amd64
           path: dist-linux/*
@@ -76,7 +76,7 @@ jobs:
             qt6-base qt6-declarative qt6-shadertools vulkan-headers pipewire-jack \
             rnnoise libsamplerate taglib
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Build .pkg.tar.zst package
         run: |
@@ -89,7 +89,7 @@ jobs:
           mkdir -p "${GITHUB_WORKSPACE}/dist-arch"
           cp kuteditor_linux/kuteditor-${VER}-1-x86_64.pkg.tar.zst "${GITHUB_WORKSPACE}/dist-arch/"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: kuteditor-archlinux-x86_64
           path: dist-arch/*
@@ -98,7 +98,7 @@ jobs:
     needs: version
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Install Flatpak & Flatpak Builder
         run: |
@@ -114,7 +114,7 @@ jobs:
           mkdir -p "${GITHUB_WORKSPACE}/dist-flatpak"
           flatpak build-bundle flatpak-repo "${GITHUB_WORKSPACE}/dist-flatpak/kuteditor-${VER}-x86_64.flatpak" org.kutstudio.KutEditor
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: kuteditor-flatpak-x86_64
           path: dist-flatpak/*
@@ -131,7 +131,7 @@ jobs:
             qt6-qtbase-devel qt6-qtbase-private-devel qt6-qtdeclarative-devel qt6-qtshadertools-devel \
             pipewire-jack-audio-connection-kit-devel libsamplerate-devel taglib-devel
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Configure, Build & Package .rpm
         run: |
@@ -172,7 +172,7 @@ jobs:
           mkdir -p "${GITHUB_WORKSPACE}/dist-rpm"
           cp /tmp/rpmbuild/RPMS/x86_64/kuteditor-${VER}-1.x86_64.rpm "${GITHUB_WORKSPACE}/dist-rpm/"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: kuteditor-fedora-x86_64
           path: dist-rpm/*
@@ -181,7 +181,7 @@ jobs:
     needs: version
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Setup MSVC 2022
         uses: ilammy/msvc-dev-cmd@v1
@@ -211,7 +211,7 @@ jobs:
           windeployqt --qmldir kuteditor_windows\src\ui --no-translations "$stage\kuteditor.exe"
           Compress-Archive -Path "$stage\*" -DestinationPath "$stage.zip" -Force
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: kuteditor-windows-x64
           path: KutEditor-*-windows-x64.zip
@@ -220,7 +220,7 @@ jobs:
     needs: version
     runs-on: macos-26
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Install Homebrew dependencies
         env:
@@ -258,7 +258,7 @@ jobs:
           codesign --force --deep --options runtime --entitlements kuteditor_macos/src/kuteditor.entitlements --sign - build/kuteditor.app
           hdiutil create -volname "KutEditor" -srcfolder build/kuteditor.app -ov -format UDZO "KutEditor-${VER}-macos-arm64.dmg"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: kuteditor-macos-arm64
           path: KutEditor-*-macos-arm64.dmg
@@ -267,7 +267,7 @@ jobs:
     needs: version
     runs-on: macos-15-intel
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Install Qt6
         uses: jurplel/install-qt-action@v4
@@ -299,7 +299,7 @@ jobs:
           codesign --force --deep --options runtime --entitlements kuteditor_macos_intel/src/kuteditor.entitlements --sign - build/kuteditor.app
           hdiutil create -volname "KutEditor" -srcfolder build/kuteditor.app -ov -format UDZO "KutEditor-${VER}-macos-intel.dmg"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: kuteditor-macos-intel
           path: KutEditor-*-macos-intel.dmg
