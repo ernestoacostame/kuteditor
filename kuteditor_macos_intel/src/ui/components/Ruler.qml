@@ -153,7 +153,7 @@ Rectangle {
                         }
                         color: "#a0a8ac"
                         font.pixelSize: 10
-                        font.family: "Menlo"
+                        font.family: "monospace"
                     }
                 }
             }
@@ -169,6 +169,7 @@ Rectangle {
             hoverEnabled: true
 
             property real dragStartSec: -1
+            property real dragStartX: 0
             property bool dragging: false
 
             function xToSec(mx) {
@@ -189,25 +190,32 @@ Rectangle {
                         dragStartSec = appRoot.selStart
                         appRoot.setSelection(appRoot.selStart, sec)
                     }
+                    dragStartX = mouse.x
                     dragging = true
                 } else if ((mouse.modifiers & Qt.ShiftModifier) && !appRoot.hasSelection) {
                     // Shift+click sin selección: crear desde el cursor hasta el click
                     dragStartSec = AudioEngine.currentTime
                     appRoot.setSelection(dragStartSec, sec)
+                    dragStartX = mouse.x
                     dragging = true
                 } else {
                     dragStartSec = sec
+                    dragStartX = mouse.x
                     dragging = false
                     appRoot.clearSelection()
                     appRoot.clearTrackSelection()
                     appRoot.clearClipSelection()
+                    // Mover cursor inmediatamente al hacer clic (evita que clics rápidos se pierdan)
+                    const thresholdSec = 15 * appRoot.secPerPixel
+                    const targetSec = TrackModel.findNearestClipEdge(sec, thresholdSec)
+                    AudioEngine.seekTime(targetSec)
+                    appRoot.isUserInteracting = false
                 }
             }
             onPositionChanged: (mouse) => {
                 if (!pressed || dragStartSec < 0) return
-                const cur = xToSec(mouse.x)
-                if (!dragging && Math.abs(cur - dragStartSec) > 0.05) dragging = true
-                if (dragging) appRoot.setSelection(dragStartSec, cur)
+                if (!dragging && Math.abs(mouse.x - dragStartX) > 14) dragging = true
+                if (dragging) appRoot.setSelection(dragStartSec, xToSec(mouse.x))
             }
             onReleased: (mouse) => {
                 if (mouse.button === Qt.RightButton) {
@@ -216,16 +224,10 @@ Rectangle {
                     return
                 }
                 if (mouse.button !== Qt.LeftButton) return
-                if (!dragging) {
-                    // Click sin drag: mover cursor
-                    let targetSec = dragStartSec
-                    // Magnetic snap: search within 15 pixels
-                    const thresholdSec = 15 * appRoot.secPerPixel
-                    targetSec = TrackModel.findNearestClipEdge(targetSec, thresholdSec)
-                    AudioEngine.seekTime(targetSec)
-                    // Seek = reactivar auto-scroll
-                    appRoot.isUserInteracting = false
-                }
+                dragStartSec = -1
+                dragging = false
+            }
+            onCanceled: {
                 dragStartSec = -1
                 dragging = false
             }

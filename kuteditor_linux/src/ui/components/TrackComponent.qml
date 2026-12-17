@@ -1634,6 +1634,7 @@ Rectangle {
                             hoverEnabled: true
 
                             property real dragStartSec: -1
+                            property real dragStartX: 0
                             property bool dragging: false
 
                             function xToSec(mx) {
@@ -1671,11 +1672,13 @@ Rectangle {
                                         dragStartSec = appRoot.selStart
                                         appRoot.setSelection(appRoot.selStart, sec)
                                     }
+                                    dragStartX = mouse.x
                                     dragging = true
                                     return
                                 }
 
                                 dragStartSec = sec
+                                dragStartX = mouse.x
                                 dragging = false
                                 appRoot.clearSelection()
                                 appRoot.clearTrackSelection()
@@ -1685,12 +1688,11 @@ Rectangle {
 
                             onPositionChanged: (mouse) => {
                                 if (!pressed || dragStartSec < 0) return
-                                const cur = xToSec(mouse.x)
-                                if (!dragging && Math.abs(cur - dragStartSec) > 0.03) {
+                                if (!dragging && Math.abs(mouse.x - dragStartX) > 14) {
                                     dragging = true
                                 }
                                 if (dragging) {
-                                    appRoot.setSelection(dragStartSec, cur)
+                                    appRoot.setSelection(dragStartSec, xToSec(mouse.x))
                                 }
                             }
 
@@ -1703,6 +1705,11 @@ Rectangle {
                                     AudioEngine.seekTime(targetSec)
                                     appRoot.isUserInteracting = false
                                 }
+                                dragStartSec = -1
+                                dragging = false
+                            }
+
+                            onCanceled: {
                                 dragStartSec = -1
                                 dragging = false
                             }
@@ -2617,6 +2624,7 @@ Rectangle {
             property real _regionDragSecLocal: 0
 
             property real dragStartSec: -1
+            property real dragStartX: 0
             property bool dragging: false
 
             function xToSec(x) {
@@ -2639,6 +2647,7 @@ Rectangle {
                 }
                 const sec = xToSec(mouse.x)
                 dragStartSec = sec
+                dragStartX = mouse.x
                 dragging = false
                 appRoot.clearSelection()
                 appRoot.clearTrackSelection()
@@ -2652,12 +2661,11 @@ Rectangle {
                     return
                 }
                 if (!pressed || dragStartSec < 0) return
-                const cur = xToSec(mouse.x)
-                if (!dragging && Math.abs(cur - dragStartSec) > 0.03) {
+                if (!dragging && Math.abs(mouse.x - dragStartX) > 14) {
                     dragging = true
                 }
                 if (dragging) {
-                    appRoot.setSelection(dragStartSec, cur)
+                    appRoot.setSelection(dragStartSec, xToSec(mouse.x))
                 }
             }
             onReleased: (mouse) => {
@@ -2671,6 +2679,11 @@ Rectangle {
                     AudioEngine.seekTime(dragStartSec)
                     appRoot.isUserInteracting = false
                 }
+                dragStartSec = -1
+                dragging = false
+            }
+            onCanceled: {
+                _regionDragLocal = false
                 dragStartSec = -1
                 dragging = false
             }
