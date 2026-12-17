@@ -253,10 +253,18 @@ jobs:
             install_name_tool -id "@executable_path/libdeepfilter.dylib" build/kuteditor.app/Contents/MacOS/libdeepfilter.dylib
           fi
           macdeployqt build/kuteditor.app -qmldir=kuteditor_macos/src/ui
+          rm -rf build/kuteditor.app/Contents/PlugIns/sqldrivers
           cp build/Info.plist build/kuteditor.app/Contents/Info.plist
           python3 kuteditor_macos/fix_dependencies.py build/kuteditor.app || true
           codesign --force --deep --options runtime --entitlements kuteditor_macos/src/kuteditor.entitlements --sign - build/kuteditor.app
-          hdiutil create -volname "KutEditor" -srcfolder build/kuteditor.app -ov -format UDZO "KutEditor-${VER}-macos-arm64.dmg"
+          rm -rf dmg_staging && mkdir -p dmg_staging && cp -R build/kuteditor.app dmg_staging/
+          for attempt in 1 2 3; do
+            rm -f "KutEditor-${VER}-macos-arm64.dmg"
+            hdiutil create -volname "KutEditor" -srcfolder dmg_staging -fs HFS+ -ov -format UDZO "KutEditor-${VER}-macos-arm64.dmg" && break
+            echo "hdiutil intento ${attempt} fallido, reintentando..."
+            sleep 4
+          done
+          test -f "KutEditor-${VER}-macos-arm64.dmg"
 
       - uses: actions/upload-artifact@v6
         with:
@@ -295,9 +303,17 @@ jobs:
           fi
           install_name_tool -add_rpath "@executable_path/../Frameworks" build/kuteditor.app/Contents/MacOS/kuteditor 2>/dev/null || true
           macdeployqt build/kuteditor.app -qmldir=kuteditor_macos_intel/src/ui
+          rm -rf build/kuteditor.app/Contents/PlugIns/sqldrivers
           cp build/Info.plist build/kuteditor.app/Contents/Info.plist
           codesign --force --deep --options runtime --entitlements kuteditor_macos_intel/src/kuteditor.entitlements --sign - build/kuteditor.app
-          hdiutil create -volname "KutEditor" -srcfolder build/kuteditor.app -ov -format UDZO "KutEditor-${VER}-macos-intel.dmg"
+          rm -rf dmg_staging && mkdir -p dmg_staging && cp -R build/kuteditor.app dmg_staging/
+          for attempt in 1 2 3; do
+            rm -f "KutEditor-${VER}-macos-intel.dmg"
+            hdiutil create -volname "KutEditor" -srcfolder dmg_staging -fs HFS+ -ov -format UDZO "KutEditor-${VER}-macos-intel.dmg" && break
+            echo "hdiutil intento ${attempt} fallido, reintentando..."
+            sleep 4
+          done
+          test -f "KutEditor-${VER}-macos-intel.dmg"
 
       - uses: actions/upload-artifact@v6
         with:
