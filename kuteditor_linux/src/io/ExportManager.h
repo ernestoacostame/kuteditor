@@ -84,6 +84,11 @@ private:
                          int sampleRate, int channels, const QString &format,
                          const QVariantMap &metadata);
 
+    /// Exporta MP3 vía FLAME (fork de LAME optimizado para voz/podcast).
+    bool exportViaFlame(const QString &filePath, const QVector<float> &samples,
+                        int sampleRate, int channels,
+                        const QVariantMap &metadata);
+
     TrackModel *m_trackModel = nullptr;
     AudioEngine *m_audioEngine = nullptr;
     ChapterModel *m_chapterModel = nullptr;
