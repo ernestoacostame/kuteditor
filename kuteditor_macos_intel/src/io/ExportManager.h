@@ -54,6 +54,7 @@ public:
 
     Q_INVOKABLE QString lastError() const { return m_lastError; }
     Q_INVOKABLE bool isFfmpegAvailable() const;
+    Q_INVOKABLE bool hasFlame() const;
 
 signals:
     void exportProgress(int percent);
@@ -84,6 +85,11 @@ private:
     bool exportViaFfmpeg(const QString &filePath, const QVector<float> &samples,
                          int sampleRate, int channels, const QString &format,
                          const QVariantMap &metadata);
+
+    /// Exporta MP3 vía FLAME (fork de LAME optimizado para voz/podcast).
+    bool exportViaFlame(const QString &filePath, const QVector<float> &samples,
+                        int sampleRate, int channels,
+                        const QVariantMap &metadata);
 
 #ifdef HAVE_COREAUDIO
     bool exportViaCoreAudio(const QString &filePath, const QVector<float> &samples,

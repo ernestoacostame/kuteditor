@@ -919,6 +919,110 @@ bool ExportManager::exportViaFfmpeg(const QString &filePath, const QVector<float
     return true;
 }
 
+static QString findFlameBinary()
+{
+    const QString appDir = QCoreApplication::applicationDirPath();
+    const QStringList candidates = {
+        appDir + "/flame.exe",
+        appDir + "/flame",
+        QStandardPaths::findExecutable("flame.exe"),
+        QStandardPaths::findExecutable("flame")
+    };
+    for (const QString &c : candidates) {
+        if (!c.isEmpty() && QFileInfo::exists(c)) {
+            return c;
+        }
+    }
+    return QString();
+}
+
+bool ExportManager::hasFlame() const
+{
+    return !findFlameBinary().isEmpty();
+}
+
+bool ExportManager::exportViaFlame(const QString &filePath, const QVector<float> &samples,
+                                   int sampleRate, int channels,
+                                   const QVariantMap &metadata)
+{
+    const QString flamePath = findFlameBinary();
+    if (flamePath.isEmpty()) {
+        m_lastError = tr("Binario 'flame' no encontrado. Instálalo junto a KutEditor o en PATH.");
+        return false;
+    }
+
+    QTemporaryFile tmpWav(QDir::tempPath() + "/kuteditor_flame_XXXXXX.wav");
+    if (!tmpWav.open()) {
+        m_lastError = tr("No se pudo crear archivo WAV temporal para FLAME.");
+        return false;
+    }
+    const QString tmpWavPath = tmpWav.fileName();
+    tmpWav.close();
+
+    if (!writeWavFile(tmpWavPath, samples, sampleRate, channels, 24)) {
+        QFile::remove(tmpWavPath);
+        return false;
+    }
+    emit exportProgress(85); QCoreApplication::processEvents();
+
+    QStringList args;
+    args << "-b" << "96"
+         << "-q" << "2"
+         << "--id3v2-only"
+         << "--add-id3v2";
+
+    auto addTag = [&](const QString &key, const QString &flag) {
+        const QString v = metadata.value(key).toString().trimmed();
+        if (!v.isEmpty()) args << flag << v;
+    };
+    addTag("title",  "--tt");
+    addTag("artist", "--ta");
+    addTag("album",  "--tl");
+    addTag("comment","--tc");
+    addTag("track",  "--tn");
+
+    const QString coverPath = metadata.value("coverPath").toString().trimmed();
+    if (!coverPath.isEmpty() && QFileInfo::exists(coverPath)) {
+        args << "--ti" << coverPath;
+    }
+
+    args << tmpWavPath << filePath;
+
+    qDebug().noquote() << "[Export] Ejecutando FLAME:" << flamePath << args.join(" ");
+
+    QProcess fl;
+    fl.setProcessChannelMode(QProcess::MergedChannels);
+    fl.start(flamePath, args);
+    if (!fl.waitForStarted(5000)) {
+        m_lastError = tr("No se pudo iniciar flame: %1").arg(fl.errorString());
+        QFile::remove(tmpWavPath);
+        return false;
+    }
+    if (!fl.waitForFinished(120000)) {
+        m_lastError = tr("flame no terminó a tiempo");
+        fl.kill();
+        QFile::remove(tmpWavPath);
+        return false;
+    }
+    const QString out = QString::fromUtf8(fl.readAll());
+    QFile::remove(tmpWavPath);
+
+    if (fl.exitCode() != 0) {
+        m_lastError = tr("flame devolvió error:\n%1").arg(out);
+        return false;
+    }
+    emit exportProgress(96); QCoreApplication::processEvents();
+
+#ifdef HAVE_TAGLIB
+    if (m_chapterModel && m_chapterModel->count() > 0) {
+        if (!ChapterTagger::writeChapters(filePath, m_chapterModel)) {
+            qWarning() << "[Export] TagLib: falló al escribir capítulos con artwork tras FLAME";
+        }
+    }
+#endif
+    return true;
+}
+
 // ============================================================================
 //  API principal
 // ============================================================================
@@ -960,6 +1064,7 @@ bool ExportManager::exportWithOptions(const QString &filePath, const QVariantMap
     emit exportProgress(78); QCoreApplication::processEvents();
 
     const QString format = opts.value("format", "wav").toString().toLower();
+    const QString mp3Encoder = opts.value("mp3Encoder", "lame").toString().toLower();
     const QVariantMap metadata = opts.value("metadata").toMap();
 
     bool ok;
@@ -971,6 +1076,8 @@ bool ExportManager::exportWithOptions(const QString &filePath, const QVariantMap
     } else if (format == "m4a") {
         ok = exportViaCoreAudio(filePath, samples, dstRate, channels, metadata);
 #endif
+    } else if (format == "mp3" && (mp3Encoder == "flame" || (mp3Encoder == "auto" && hasFlame()))) {
+        ok = exportViaFlame(filePath, samples, dstRate, channels, metadata);
     } else {
         ok = exportViaFfmpeg(filePath, samples, dstRate, channels, format, metadata);
     }

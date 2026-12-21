@@ -201,6 +201,23 @@ jobs:
           cmake -S kuteditor_windows -B build -G Ninja "-DCMAKE_BUILD_TYPE=Release" "-DHAVE_WHISPER=OFF" "-DCMAKE_POLICY_VERSION_MINIMUM=3.5"
           cmake --build build --parallel
 
+      - name: Setup MSYS2 for FLAME
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: false
+          install: git make mingw-w64-x86_64-gcc
+
+      - name: Build FLAME (Windows x64)
+        shell: msys2 {0}
+        run: |
+          rm -rf /tmp/flame-src
+          git clone --depth 1 https://github.com/marcoarment/flame.git /tmp/flame-src
+          cd /tmp/flame-src
+          ./configure --disable-decoder --disable-shared --enable-static LDFLAGS="-static"
+          make -j$(nproc)
+          if [ -f frontend/flame.exe ]; then cp frontend/flame.exe "$GITHUB_WORKSPACE/flame.exe"; else cp frontend/lame.exe "$GITHUB_WORKSPACE/flame.exe"; fi
+
       - name: Package with windeployqt
         shell: pwsh
         run: |
@@ -208,6 +225,7 @@ jobs:
           $stage = "KutEditor-$ver-windows-x64"
           New-Item -ItemType Directory -Force -Path $stage | Out-Null
           Copy-Item "build\kuteditor.exe" "$stage\"
+          if (Test-Path "flame.exe") { Copy-Item "flame.exe" "$stage\flame.exe" }
           windeployqt --qmldir kuteditor_windows\src\ui --no-translations "$stage\kuteditor.exe"
           Compress-Archive -Path "$stage\*" -DestinationPath "$stage.zip" -Force
 
@@ -241,6 +259,16 @@ jobs:
         run: |
           cmake -S kuteditor_macos -B build -DCMAKE_BUILD_TYPE=Release -DHAVE_WHISPER=OFF -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_POLICY_VERSION_MINIMUM=3.5
           cmake --build build --parallel
+
+      - name: Build FLAME (macOS arm64)
+        run: |
+          rm -rf /tmp/flame-src
+          git clone --depth 1 https://github.com/marcoarment/flame.git /tmp/flame-src
+          cd /tmp/flame-src
+          ./configure --disable-decoder --disable-shared --enable-static
+          make -j$(sysctl -n hw.ncpu)
+          if [ -f frontend/flame ]; then cp frontend/flame "$GITHUB_WORKSPACE/build/kuteditor.app/Contents/MacOS/flame"; else cp frontend/lame "$GITHUB_WORKSPACE/build/kuteditor.app/Contents/MacOS/flame"; fi
+          chmod +x "$GITHUB_WORKSPACE/build/kuteditor.app/Contents/MacOS/flame"
 
       - name: Deploy & Create DMG
         run: |
@@ -290,6 +318,16 @@ jobs:
         run: |
           cmake -S kuteditor_macos_intel -B build -DCMAKE_BUILD_TYPE=Release -DHAVE_WHISPER=OFF -DCMAKE_POLICY_VERSION_MINIMUM=3.5
           cmake --build build --parallel
+
+      - name: Build FLAME (macOS Intel)
+        run: |
+          rm -rf /tmp/flame-src
+          git clone --depth 1 https://github.com/marcoarment/flame.git /tmp/flame-src
+          cd /tmp/flame-src
+          ./configure --disable-decoder --disable-shared --enable-static
+          make -j$(sysctl -n hw.ncpu)
+          if [ -f frontend/flame ]; then cp frontend/flame "$GITHUB_WORKSPACE/build/kuteditor.app/Contents/MacOS/flame"; else cp frontend/lame "$GITHUB_WORKSPACE/build/kuteditor.app/Contents/MacOS/flame"; fi
+          chmod +x "$GITHUB_WORKSPACE/build/kuteditor.app/Contents/MacOS/flame"
 
       - name: Deploy & Create DMG
         run: |

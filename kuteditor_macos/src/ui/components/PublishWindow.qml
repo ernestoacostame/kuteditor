@@ -1330,6 +1330,7 @@ Rectangle {
 
         const opts = {
             format:        "mp3",
+            mp3Encoder:    "auto",
             sampleRate:    pubWin.prefSampleRate,
             normalizeLUFS: pubWin.normalizeLUFS,
             metadata:      metadata

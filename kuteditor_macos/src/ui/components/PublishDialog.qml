@@ -713,6 +713,7 @@ Dialog {
 
         const opts = {
             format:        "mp3",
+            mp3Encoder:    "auto",
             sampleRate:    pubDlg.prefSampleRate,
             normalizeLUFS: pubDlg.normalizeLUFS,
             metadata:      metadata

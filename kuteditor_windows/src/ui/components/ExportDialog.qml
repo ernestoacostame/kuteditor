@@ -118,10 +118,18 @@ Rectangle {
                 RowLayout { Layout.fillWidth: true
                     Label { text: qsTr("Formato:"); color: root.textPri; Layout.preferredWidth: contentCol.labelWidth }
                     ComboBox { id: formatCombo; Layout.fillWidth: true
-                        model: [ {label:"MP3 (192k CBR)",value:"mp3"}, {label:"WAV (PCM)",value:"wav"},
+                        model: [ {label:"MP3",value:"mp3"}, {label:"WAV (PCM)",value:"wav"},
                                  {label:"OGG Vorbis",value:"ogg"}, {label:"FLAC",value:"flac"}, {label:"M4A (AAC 192k)",value:"m4a"} ]
                         textRole: "label"; valueRole: "value"
                         currentIndex: (Qt.platform.os === "osx" && !ExportManager.isFfmpegAvailable()) ? 4 : 0
+                    }
+                }
+                RowLayout { Layout.fillWidth: true; visible: formatCombo.currentValue==="mp3"
+                    Label { text: qsTr("Codificador MP3:"); color: root.textPri; Layout.preferredWidth: contentCol.labelWidth }
+                    ComboBox { id: mp3EncoderCombo; Layout.fillWidth: true
+                        model: [ {label:"LAME (FFmpeg · 192k CBR)",value:"lame"},
+                                 {label:"FLAME (Marco Arment · 96k Podcast)",value:"flame"} ]
+                        textRole: "label"; valueRole: "value"
                     }
                 }
                 Label {
@@ -271,6 +279,7 @@ Rectangle {
                    description: metaDescription.text, episode: metaEpisode.value, season: metaSeason.value, coverPath: coverPreview.path }
         ProjectIO.metadata = md
         var opts = { format: formatCombo.currentValue, sampleRate: sampleRateCombo.currentValue, bitDepth: bitDepthCombo.currentValue }
+        if (formatCombo.currentValue === "mp3") opts.mp3Encoder = mp3EncoderCombo.currentValue
         if (normalizeCheck.checked) opts.normalizeLUFS = lufsPreset.currentValue
         opts.metadata = { title: md.title, artist: md.podcaster, album: md.podcast, comment: md.description }
         if (md.episode > 0) opts.metadata.track = String(md.episode)
