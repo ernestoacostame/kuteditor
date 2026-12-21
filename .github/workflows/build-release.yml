@@ -265,7 +265,8 @@ jobs:
           rm -rf /tmp/flame-src
           git clone --depth 1 https://github.com/marcoarment/flame.git /tmp/flame-src
           cd /tmp/flame-src/lame
-          ./configure --disable-decoder --disable-shared --enable-static
+          chmod +x configure install-sh config.sub config.guess missing depcomp ltmain.sh 2>/dev/null || true
+          sh ./configure --disable-decoder --disable-shared --enable-static
           make -j$(sysctl -n hw.ncpu)
           if [ -f frontend/flame ]; then cp frontend/flame "$GITHUB_WORKSPACE/build/kuteditor.app/Contents/MacOS/flame"; else cp frontend/lame "$GITHUB_WORKSPACE/build/kuteditor.app/Contents/MacOS/flame"; fi
           chmod +x "$GITHUB_WORKSPACE/build/kuteditor.app/Contents/MacOS/flame"
@@ -324,7 +325,8 @@ jobs:
           rm -rf /tmp/flame-src
           git clone --depth 1 https://github.com/marcoarment/flame.git /tmp/flame-src
           cd /tmp/flame-src/lame
-          ./configure --disable-decoder --disable-shared --enable-static
+          chmod +x configure install-sh config.sub config.guess missing depcomp ltmain.sh 2>/dev/null || true
+          sh ./configure --disable-decoder --disable-shared --enable-static
           make -j$(sysctl -n hw.ncpu)
           if [ -f frontend/flame ]; then cp frontend/flame "$GITHUB_WORKSPACE/build/kuteditor.app/Contents/MacOS/flame"; else cp frontend/lame "$GITHUB_WORKSPACE/build/kuteditor.app/Contents/MacOS/flame"; fi
           chmod +x "$GITHUB_WORKSPACE/build/kuteditor.app/Contents/MacOS/flame"
