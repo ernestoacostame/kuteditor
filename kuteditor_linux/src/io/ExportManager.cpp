@@ -902,11 +902,8 @@ bool ExportManager::exportViaFfmpeg(const QString &filePath, const QVector<float
     return true;
 }
 
-bool ExportManager::exportViaFlame(const QString &filePath, const QVector<float> &samples,
-                                   int sampleRate, int channels,
-                                   const QVariantMap &metadata)
+static QString findFlameBinary()
 {
-    QString flamePath;
     const QString appDir = QCoreApplication::applicationDirPath();
     const QStringList candidates = {
         appDir + "/flame",
@@ -917,10 +914,22 @@ bool ExportManager::exportViaFlame(const QString &filePath, const QVector<float>
     };
     for (const QString &c : candidates) {
         if (!c.isEmpty() && QFileInfo::exists(c) && QFileInfo(c).isExecutable()) {
-            flamePath = c;
-            break;
+            return c;
         }
     }
+    return QString();
+}
+
+bool ExportManager::hasFlame() const
+{
+    return !findFlameBinary().isEmpty();
+}
+
+bool ExportManager::exportViaFlame(const QString &filePath, const QVector<float> &samples,
+                                   int sampleRate, int channels,
+                                   const QVariantMap &metadata)
+{
+    const QString flamePath = findFlameBinary();
     if (flamePath.isEmpty()) {
         m_lastError = tr("Binario 'flame' no encontrado. Compila github.com/marcoarment/flame e instálalo en PATH o junto a KutEditor.");
         return false;
@@ -1047,7 +1056,7 @@ bool ExportManager::exportWithOptions(const QString &filePath, const QVariantMap
         int bitDepth = opts.value("bitDepth", 24).toInt();
         if (bitDepth != 16 && bitDepth != 24 && bitDepth != 32) bitDepth = 24;
         ok = writeWavFile(filePath, samples, dstRate, channels, bitDepth);
-    } else if (format == "mp3" && mp3Encoder == "flame") {
+    } else if (format == "mp3" && (mp3Encoder == "flame" || (mp3Encoder == "auto" && hasFlame()))) {
         ok = exportViaFlame(filePath, samples, dstRate, channels, metadata);
     } else {
         ok = exportViaFfmpeg(filePath, samples, dstRate, channels, format, metadata);

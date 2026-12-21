@@ -53,6 +53,7 @@ public:
     Q_INVOKABLE bool exportToWAV(const QString &filePath);
 
     Q_INVOKABLE QString lastError() const { return m_lastError; }
+    Q_INVOKABLE bool hasFlame() const;
 
 signals:
     void exportProgress(int percent);
