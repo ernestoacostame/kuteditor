@@ -2376,6 +2376,7 @@ ApplicationWindow {
                                 }
                             ]
                             delegate: Rectangle {
+                                id: waveCardRoot
                                 required property var modelData
                                 readonly property bool isActive: root.waveformStyle === modelData.id
                                 Layout.fillWidth: true
@@ -2406,24 +2407,23 @@ ApplicationWindow {
                                             height: 1; color: Qt.rgba(1, 1, 1, 0.22)
                                         }
                                         Row {
+                                            id: wavePreviewRow
                                             anchors.horizontalCenter: parent.horizontalCenter
-                                            anchors.bottom: modelData.unipolar ? parent.bottom : undefined
-                                            anchors.bottomMargin: modelData.unipolar ? 4 : 0
-                                            anchors.verticalCenter: modelData.unipolar ? undefined : parent.verticalCenter
-                                            spacing: modelData.spaced ? 5 : 2
+                                            anchors.bottom: parent.bottom
+                                            anchors.bottomMargin: waveCardRoot.modelData.unipolar ? 3 : 4
+                                            height: 46
+                                            spacing: waveCardRoot.modelData.spaced ? 5 : 2
                                             Repeater {
-                                                model: modelData.bars
+                                                model: waveCardRoot.modelData.bars
                                                 delegate: Rectangle {
                                                     required property int modelData
                                                     width: 4
                                                     height: modelData
                                                     radius: 1
-                                                    anchors.bottom: wavePreviewRow.parent.parent.modelData && wavePreviewRow.parent.parent.modelData.unipolar ? parent.bottom : undefined
-                                                    anchors.verticalCenter: wavePreviewRow.parent.parent.modelData && wavePreviewRow.parent.parent.modelData.unipolar ? undefined : parent.verticalCenter
+                                                    y: waveCardRoot.modelData.unipolar ? (parent.height - height) : ((parent.height - height) / 2)
                                                     color: "#c8ffffff"
                                                 }
                                             }
-                                            id: wavePreviewRow
                                         }
                                     }
 
