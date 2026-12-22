@@ -206,16 +206,17 @@ jobs:
         with:
           msystem: MINGW64
           update: false
-          install: git make pkgconf mingw-w64-x86_64-gcc mingw-w64-x86_64-nasm mingw-w64-x86_64-lame mingw-w64-x86_64-libvorbis mingw-w64-x86_64-opus
+          install: git make pkgconf mingw-w64-x86_64-gcc mingw-w64-x86_64-nasm mingw-w64-x86_64-libogg mingw-w64-x86_64-libvorbis mingw-w64-x86_64-opus
 
       - name: Build FLAME (Windows x64)
         shell: msys2 {0}
         run: |
-          rm -rf /tmp/flame-src
+          rm -rf /tmp/flame-src /tmp/ffmpeg-deps
           git clone --depth 1 https://github.com/marcoarment/flame.git /tmp/flame-src
           cd /tmp/flame-src/lame
-          ./configure --disable-decoder --disable-shared --enable-static LDFLAGS="-static"
+          ./configure --prefix=/tmp/ffmpeg-deps --disable-decoder --disable-shared --enable-static LDFLAGS="-static"
           make -j$(nproc)
+          make install
           if [ -f frontend/flame.exe ]; then cp frontend/flame.exe "$GITHUB_WORKSPACE/flame.exe"; else cp frontend/lame.exe "$GITHUB_WORKSPACE/flame.exe"; fi
 
       - name: Build minimal audio-only FFmpeg (Windows x64)
@@ -226,7 +227,9 @@ jobs:
           cd /tmp/ffmpeg-src
           ./configure \
             --enable-static --disable-shared \
-            --extra-ldflags="-static" \
+            --extra-cflags="-I/tmp/ffmpeg-deps/include" \
+            --extra-ldflags="-L/tmp/ffmpeg-deps/lib -static" \
+            --extra-libs="-lm" \
             --pkg-config-flags="--static" \
             --disable-everything --disable-doc --disable-ffplay --disable-ffprobe \
             --disable-network --disable-autodetect \
