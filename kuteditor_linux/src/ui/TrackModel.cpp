@@ -4778,6 +4778,21 @@ bool TrackModel::importAudioFile(int trackIndex, const QString &filePath,
         const qint64 tlStart = qint64(std::max(0.0, timelineStartSec) * sr);
         weakThis->addClipRaw(trackIndex, srcIdx, tlStart, 0, frames);
 
+        {
+          QMutexLocker lock(&weakThis->m_bufMutex);
+          Track &trRef = weakThis->m_tracks[trackIndex];
+          const QString curName = trRef.name.trimmed();
+          if (curName.isEmpty() || curName.startsWith(QLatin1String("Audio #")) || curName.startsWith(QLatin1String("Pista "))) {
+            const QString baseName = QFileInfo(resolvedPath).completeBaseName().trimmed();
+            if (!baseName.isEmpty()) {
+              trRef.name = baseName;
+              const QModelIndex mi = weakThis->index(trackIndex);
+              lock.unlock();
+              emit weakThis->dataChanged(mi, mi, {NameRole});
+            }
+          }
+        }
+
         emit weakThis->importFinished(QFileInfo(resolvedPath).fileName(), true, QString());
         qDebug() << "[Import] Importado de forma asíncrona:" << QFileInfo(resolvedPath).fileName()
                  << "(" << frames << "frames," << ch << "ch," << sr << "Hz ) en pista"
