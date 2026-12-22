@@ -1309,8 +1309,13 @@ Rectangle {
                                     Label {
                                         anchors.left: parent.left
                                         anchors.leftMargin: 6
+                                        anchors.right: ghostLenLabel.visible ? ghostLenLabel.left : parent.right
+                                        anchors.rightMargin: 6
                                         anchors.verticalCenter: parent.verticalCenter
-                                        text: (trackRoot.trackName || qsTr("Audio")) + " #" + ((clipRect ? clipRect.index : 0) + 1)
+                                        text: (clipRect && clipRect.modelData && clipRect.modelData.name && clipRect.modelData.name.length > 0)
+                                              ? clipRect.modelData.name
+                                              : ((trackRoot.trackName || qsTr("Audio")) + " #" + ((clipRect ? clipRect.index : 0) + 1))
+                                        elide: Text.ElideRight
                                         color: "#ffffff"
                                         font.pixelSize: 10
                                         font.bold: true
@@ -1320,6 +1325,7 @@ Rectangle {
                                     }
 
                                     Label {
+                                        id: ghostLenLabel
                                         anchors.right: parent.right
                                         anchors.rightMargin: 6
                                         anchors.verticalCenter: parent.verticalCenter
