@@ -1,3 +1,9 @@
+kuteditor (2.91-1) unstable; urgency=medium
+
+  * Release v2.91.
+
+ -- Ernesto Acosta <elav@kutstudio.org>  Tue, 22 Dec 2026 00:30:02 -0600
+
 kuteditor (2.90-1) unstable; urgency=medium
 
   * Release v2.90: FLAME MP3 encoder support across Linux, Windows, and macOS.
