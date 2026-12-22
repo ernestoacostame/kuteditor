@@ -27,6 +27,12 @@ Rectangle {
 
     // Directorio base de los proyectos.
     property string projectsDir: ""
+    property bool onlineLibraryEnabled: false
+    onOnlineLibraryEnabledChanged: {
+        if (!onlineLibraryEnabled && libTabs.currentIndex === 1) {
+            libTabs.setCurrentIndex(0)
+        }
+    }
 
     // Podcast abierto actualmente (null = lista de podcasts).
     property var currentPodcast: null
@@ -301,7 +307,7 @@ Rectangle {
             }
             TabButton {
                 text: qsTr("Online (KutPod)")
-                visible: FeatureKutPod
+                visible: FeatureKutPod && lib.onlineLibraryEnabled
                 width: visible ? 150 : 0
                 topPadding: 8
                 bottomPadding: 8
@@ -339,7 +345,7 @@ Rectangle {
             Loader {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                active: FeatureKutPod
+                active: FeatureKutPod && lib.onlineLibraryEnabled
                 sourceComponent: Component {
                     OnlineLibrary {
                         onBackToLocal: libTabs.setCurrentIndex(0)
@@ -414,7 +420,7 @@ Rectangle {
                         color: Qt.rgba(0.2, 0.5, 0.8, 0.12)
                         border.color: "#2980b9"
                         border.width: 1
-                        visible: FeatureKutPod && !KutPod.loggedIn
+                        visible: FeatureKutPod && lib.onlineLibraryEnabled && !KutPod.loggedIn
 
                         RowLayout {
                             id: loginBannerRow

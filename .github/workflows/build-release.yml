@@ -42,6 +42,22 @@ jobs:
 
       - uses: actions/checkout@v6
 
+      - name: Build & Install whisper.cpp (static)
+        run: |
+          git clone --depth 1 https://github.com/ggml-org/whisper.cpp.git /tmp/whisper-src
+          cmake -S /tmp/whisper-src -B /tmp/whisper-build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_SHARED_LIBS=OFF \
+            -DGGML_OPENMP=OFF \
+            -DWHISPER_BUILD_EXAMPLES=OFF \
+            -DWHISPER_BUILD_TESTS=OFF \
+            -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
+            -DCMAKE_INSTALL_PREFIX=/usr/local
+          cmake --build /tmp/whisper-build --parallel
+          cmake --install /tmp/whisper-build
+          # Asegurar que whisper.pc enlaza todas las libs estáticas de ggml
+          sed -i 's|-lwhisper.*|-lwhisper -lggml -lggml-base -lggml-cpu -lm -lpthread|' /usr/local/lib/pkgconfig/whisper.pc /usr/local/lib/*/pkgconfig/whisper.pc 2>/dev/null || true
+
       - name: Prepare Debian source tree
         run: |
           VER="${{ needs.version.outputs.ver }}"
@@ -74,7 +90,7 @@ jobs:
         run: |
           pacman -Syu --noconfirm --needed base-devel cmake ninja git \
             qt6-base qt6-declarative qt6-shadertools vulkan-headers pipewire-jack \
-            rnnoise libsamplerate taglib
+            rnnoise libsamplerate taglib whisper.cpp
 
       - uses: actions/checkout@v6
 
@@ -82,7 +98,6 @@ jobs:
         run: |
           VER="${{ needs.version.outputs.ver }}"
           sed -i "s/^pkgver=.*/pkgver=${VER}/" kuteditor_linux/PKGBUILD
-          sed -i "s/-DHAVE_WHISPER=ON/-DHAVE_WHISPER=OFF/" kuteditor_linux/PKGBUILD
           useradd -m builder
           chown -R builder:builder "${GITHUB_WORKSPACE}/kuteditor_linux"
           su builder -c "cd '${GITHUB_WORKSPACE}/kuteditor_linux' && makepkg -f --noconfirm"
@@ -133,13 +148,29 @@ jobs:
 
       - uses: actions/checkout@v6
 
+      - name: Build & Install whisper.cpp (static)
+        run: |
+          git clone --depth 1 https://github.com/ggml-org/whisper.cpp.git /tmp/whisper-src
+          cmake -S /tmp/whisper-src -B /tmp/whisper-build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_SHARED_LIBS=OFF \
+            -DGGML_OPENMP=OFF \
+            -DWHISPER_BUILD_EXAMPLES=OFF \
+            -DWHISPER_BUILD_TESTS=OFF \
+            -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
+            -DCMAKE_INSTALL_PREFIX=/usr/local
+          cmake --build /tmp/whisper-build --parallel
+          cmake --install /tmp/whisper-build
+          sed -i 's|-lwhisper.*|-lwhisper -lggml -lggml-base -lggml-cpu -lm -lpthread|' /usr/local/lib/pkgconfig/whisper.pc /usr/local/lib64/pkgconfig/whisper.pc 2>/dev/null || true
+
       - name: Configure, Build & Package .rpm
         run: |
           VER="${{ needs.version.outputs.ver }}"
+          PKG_CONFIG_PATH="/usr/local/lib/pkgconfig:/usr/local/lib64/pkgconfig:${PKG_CONFIG_PATH:-}" \
           cmake -S kuteditor_linux -B build -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_INSTALL_PREFIX=/usr \
-            -DHAVE_WHISPER=OFF \
+            -DHAVE_WHISPER=ON \
             -DHAVE_KUTPOD=ON
           cmake --build build --parallel
           DESTDIR=/tmp/kuteditor-root cmake --install build
@@ -186,6 +217,12 @@ jobs:
       - name: Setup MSVC 2022
         uses: ilammy/msvc-dev-cmd@v1
 
+      - name: Install Homebrew dependencies
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_UPGRADE: "1"
+        run: brew install pkg-config libsamplerate taglib whisper-cpp
+
       - name: Install Qt6
         uses: jurplel/install-qt-action@v4
         with:
@@ -195,10 +232,19 @@ jobs:
           arch: 'win64_msvc2022_64'
           modules: 'qtshadertools'
 
+      - name: Build & Install whisper.cpp (Windows x64)
+        shell: pwsh
+        run: |
+          git clone --depth 1 https://github.com/ggml-org/whisper.cpp.git C:\whisper-src
+          cmake -S C:\whisper-src -B C:\whisper-build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=ON -DWHISPER_BUILD_EXAMPLES=OFF -DWHISPER_BUILD_TESTS=OFF "-DCMAKE_INSTALL_PREFIX=$env:GITHUB_WORKSPACE\whisper-install"
+          cmake --build C:\whisper-build --parallel
+          cmake --install C:\whisper-build
+
       - name: Configure & Build
         shell: pwsh
         run: |
-          cmake -S kuteditor_windows -B build -G Ninja "-DCMAKE_BUILD_TYPE=Release" "-DHAVE_WHISPER=OFF" "-DCMAKE_POLICY_VERSION_MINIMUM=3.5"
+          $env:PKG_CONFIG_PATH = "$env:GITHUB_WORKSPACE\whisper-install\lib\pkgconfig;$env:PKG_CONFIG_PATH"
+          cmake -S kuteditor_windows -B build -G Ninja "-DCMAKE_BUILD_TYPE=Release" "-DHAVE_WHISPER=ON" "-DCMAKE_PREFIX_PATH=$env:GITHUB_WORKSPACE\whisper-install" "-DCMAKE_POLICY_VERSION_MINIMUM=3.5"
           cmake --build build --parallel
 
       - name: Setup MSYS2 for FLAME & FFmpeg
@@ -256,6 +302,9 @@ jobs:
           Copy-Item "build\kuteditor.exe" "$stage\"
           if (Test-Path "flame.exe") { Copy-Item "flame.exe" "$stage\flame.exe" }
           if (Test-Path "ffmpeg.exe") { Copy-Item "ffmpeg.exe" "$stage\ffmpeg.exe" }
+          if (Test-Path "$env:GITHUB_WORKSPACE\whisper-install\bin\*.dll") {
+            Copy-Item "$env:GITHUB_WORKSPACE\whisper-install\bin\*.dll" "$stage\"
+          }
           windeployqt --qmldir kuteditor_windows\src\ui --no-translations "$stage\kuteditor.exe"
           Compress-Archive -Path "$stage\*" -DestinationPath "$stage.zip" -Force
 
@@ -274,7 +323,13 @@ jobs:
         env:
           HOMEBREW_NO_AUTO_UPDATE: "1"
           HOMEBREW_NO_INSTALL_UPGRADE: "1"
-        run: brew install pkg-config libsamplerate taglib
+        run: brew install pkg-config libsamplerate taglib whisper-cpp
+
+      - name: Install Homebrew dependencies
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_UPGRADE: "1"
+        run: brew install pkg-config libsamplerate taglib whisper-cpp
 
       - name: Install Qt6
         uses: jurplel/install-qt-action@v4
@@ -287,7 +342,7 @@ jobs:
 
       - name: Configure & Build (Apple Silicon)
         run: |
-          cmake -S kuteditor_macos -B build -DCMAKE_BUILD_TYPE=Release -DHAVE_WHISPER=OFF -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+          cmake -S kuteditor_macos -B build -DCMAKE_BUILD_TYPE=Release -DHAVE_WHISPER=ON -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_POLICY_VERSION_MINIMUM=3.5
           cmake --build build --parallel
 
       - name: Build FLAME (macOS arm64)
@@ -336,6 +391,12 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
+      - name: Install Homebrew dependencies
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_UPGRADE: "1"
+        run: brew install pkg-config libsamplerate taglib whisper-cpp
+
       - name: Install Qt6
         uses: jurplel/install-qt-action@v4
         with:
@@ -347,7 +408,7 @@ jobs:
 
       - name: Configure & Build (Intel x86_64)
         run: |
-          cmake -S kuteditor_macos_intel -B build -DCMAKE_BUILD_TYPE=Release -DHAVE_WHISPER=OFF -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+          cmake -S kuteditor_macos_intel -B build -DCMAKE_BUILD_TYPE=Release -DHAVE_WHISPER=ON -DCMAKE_POLICY_VERSION_MINIMUM=3.5
           cmake --build build --parallel
 
       - name: Build FLAME (macOS Intel)

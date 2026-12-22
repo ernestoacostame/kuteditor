@@ -56,12 +56,24 @@ modules:
         url: https://github.com/xiph/rnnoise.git
         branch: master
 
+  - name: whisper-cpp
+    buildsystem: cmake-ninja
+    config-opts:
+      - -DCMAKE_BUILD_TYPE=Release
+      - -DBUILD_SHARED_LIBS=ON
+      - -DWHISPER_BUILD_EXAMPLES=OFF
+      - -DWHISPER_BUILD_TESTS=OFF
+    sources:
+      - type: git
+        url: https://github.com/ggml-org/whisper.cpp.git
+        branch: master
+
   - name: kuteditor
     buildsystem: cmake-ninja
     subdir: kuteditor_linux
     config-opts:
       - -DCMAKE_BUILD_TYPE=Release
-      - -DHAVE_WHISPER=OFF
+      - -DHAVE_WHISPER=ON
     post-install:
       - mv /app/share/applications/kuteditor.desktop /app/share/applications/org.kutstudio.KutEditor.desktop
       - sed -i 's/^Icon=kuteditor$/Icon=org.kutstudio.KutEditor/' /app/share/applications/org.kutstudio.KutEditor.desktop

@@ -7,7 +7,7 @@ url="https://www.kuteditor.com"
 license=('GPL-3.0-or-later')
 
 # Dependencias del sistema (usamos 'jack' genérico para compatibilidad PipeWire/JACK)
-depends=('qt6-base' 'qt6-declarative' 'qt6-shadertools' 'jack' 'rnnoise' 'libsamplerate' 'taglib') 
+depends=('qt6-base' 'qt6-declarative' 'qt6-shadertools' 'jack' 'rnnoise' 'libsamplerate' 'taglib' 'whisper.cpp') 
 makedepends=('cmake' 'ninja')
 
 # Al estar en la carpeta del proyecto, no necesitamos fuentes externas
@@ -19,7 +19,7 @@ build() {
     cmake -B build -S "$startdir" \
         -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_INSTALL_PREFIX=/usr \
-        -DHAVE_WHISPER=OFF \
+        -DHAVE_WHISPER=ON \
         -DHAVE_KUTPOD=ON \
         -G Ninja
     cmake --build build

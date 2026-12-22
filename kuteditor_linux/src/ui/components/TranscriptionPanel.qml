@@ -17,8 +17,8 @@ Rectangle {
 
     color: appRoot.panelBg // Estilo oscuro
 
-    // Controlado por FeatureWhisper y root.isManuscriptVisible
-    visible: FeatureWhisper && appRoot.isManuscriptVisible
+    // Controlado por FeatureWhisper, preferencia de usuario y root.isManuscriptVisible
+    visible: FeatureWhisper && appRoot.enableTranscription && appRoot.isManuscriptVisible
 
     property string searchQuery: ""
 

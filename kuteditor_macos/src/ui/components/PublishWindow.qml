@@ -19,6 +19,7 @@ Rectangle {
     color: "#22252a"
     clip: true
     property var appRoot: null
+    readonly property bool whisperActive: FeatureWhisper && (appRoot ? appRoot.enableTranscription : false)
 
     property bool editMode: false
     property string editEpisodeId: ""
@@ -76,7 +77,7 @@ Rectangle {
     }
 
     function _refreshWhisperDetection() {
-        if (!FeatureWhisper) {
+        if (!pubWin.whisperActive) {
             _detectedWhisperTrack = -1
             return
         }
@@ -1046,7 +1047,7 @@ Rectangle {
                                 RowLayout {
                                     spacing: 6
                                     readonly property bool hasManual: pubWin.transcriptPath !== ""
-                                    readonly property bool hasWhisper: !hasManual && FeatureWhisper && pubWin._detectedWhisperTrack >= 0
+                                    readonly property bool hasWhisper: !hasManual && pubWin.whisperActive && pubWin._detectedWhisperTrack >= 0
                                     readonly property bool hasAny: hasManual || hasWhisper
                                     Text {
                                         text: parent.hasAny ? "✓" : "—"
@@ -1355,7 +1356,7 @@ Rectangle {
 
         // Transcripción: archivo manual o exportación automática desde Whisper
         let effectiveTranscriptPath = pubWin.transcriptPath
-        if (effectiveTranscriptPath === "" && FeatureWhisper && pubWin._detectedWhisperTrack >= 0) {
+        if (effectiveTranscriptPath === "" && pubWin.whisperActive && pubWin._detectedWhisperTrack >= 0) {
             const srtPath = tmpDir + "/" + safeTitle + ".srt"
             if (Transcription.exportSRT(pubWin._detectedWhisperTrack, srtPath)) {
                 effectiveTranscriptPath = srtPath

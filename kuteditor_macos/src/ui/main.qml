@@ -43,6 +43,13 @@ ApplicationWindow {
     property bool showLibrary: showLibraryOnStart
     property bool showLibraryOnStart: true  // persistente, se guarda en Settings
     property bool autoTranscribeOnShow: false
+    property bool enableOnlineLibrary: false // Biblioteca Online (KutPod)
+    property bool enableTranscription: false // Transcripción (Whisper)
+    readonly property bool kutpodActive: FeatureKutPod && root.enableOnlineLibrary
+    readonly property bool whisperActive: FeatureWhisper && root.enableTranscription
+    onEnableTranscriptionChanged: {
+        if (!enableTranscription) isManuscriptVisible = false
+    }
 
     // --- Bloqueo temporal de menú contextual para evitar rebotes ---
     property bool blockContextMenu: false
@@ -309,6 +316,8 @@ ApplicationWindow {
         property alias showLibraryOnStart: root.showLibraryOnStart
         property alias returnPlayheadOnStop: root.returnPlayheadOnStop
         property alias autoTranscribeOnShow: root.autoTranscribeOnShow
+        property alias enableOnlineLibrary: root.enableOnlineLibrary
+        property alias enableTranscription: root.enableTranscription
         property alias transportBarPosition: root.transportBarPosition
         property alias waveformStyle: root.waveformStyle
     }
@@ -2246,6 +2255,61 @@ ApplicationWindow {
 
                     Item { Layout.preferredHeight: 2 }
 
+                    // ── FUNCIONES OPCIONALES (KUTPOD Y WHISPER) ─────────
+                    Label {
+                        text: qsTr("FUNCIONES OPCIONALES")
+                        color: root.accent
+                        font.pixelSize: 11; font.bold: true
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: prefOptFeaturesCol.implicitHeight + 24
+                        color: "#2a2d32"; radius: 6
+
+                        ColumnLayout {
+                            id: prefOptFeaturesCol
+                            anchors { fill: parent; margins: 12 }
+                            spacing: 8
+
+                            CheckBox {
+                                text: qsTr("Mostrar Biblioteca Online (KutPod)")
+                                checked: root.enableOnlineLibrary
+                                enabled: FeatureKutPod
+                                onToggled: root.enableOnlineLibrary = checked
+                                palette.windowText: root.textPri
+                                palette.text: root.textPri
+                            }
+                            Label {
+                                text: FeatureKutPod
+                                      ? qsTr("Muestra la pestaña Online (KutPod) en la biblioteca y el botón de publicar en KutPod.")
+                                      : qsTr("Soporte de KutPod no incluido en esta compilación.")
+                                color: root.textSec; font.pixelSize: 11
+                                wrapMode: Text.WordWrap; Layout.fillWidth: true
+                            }
+
+                            Rectangle { Layout.fillWidth: true; height: 1; color: "#3a3f47" }
+
+                            CheckBox {
+                                text: qsTr("Activar Transcripción (Whisper)")
+                                checked: root.enableTranscription
+                                enabled: FeatureWhisper
+                                onToggled: root.enableTranscription = checked
+                                palette.windowText: root.textPri
+                                palette.text: root.textPri
+                            }
+                            Label {
+                                text: FeatureWhisper
+                                      ? qsTr("Habilita el panel de manuscrito y las herramientas de transcripción automática con Whisper.")
+                                      : qsTr("Soporte de Whisper no incluido en esta compilación.")
+                                color: root.textSec; font.pixelSize: 11
+                                wrapMode: Text.WordWrap; Layout.fillWidth: true
+                            }
+                        }
+                    }
+
+                    Item { Layout.preferredHeight: 2 }
+
                     // ── DISEÑO / BARRA DE TRANSPORTE ─────────────────────
                     Label {
                         text: qsTr("DISEÑO DE LA BARRA DE TRANSPORTE")
@@ -2678,29 +2742,29 @@ ApplicationWindow {
         Platform.Menu {
             title: qsTr("He&rramientas")
             Platform.MenuItem {
-                visible: FeatureWhisper
+                visible: root.whisperActive
                 text: qsTr("Transcripción local (Whisper)…")
                 onTriggered: transcriptionSettingsDialog.open()
             }
             Platform.MenuItem {
-                visible: FeatureWhisper
+                visible: root.whisperActive
                 text: qsTr("Transcribir pista seleccionada")
                 enabled: Transcription.available && root.selectedTrack >= 0
                 onTriggered: root.triggerTranscription(root.selectedTrack)
             }
             Platform.MenuItem {
-                visible: FeatureWhisper
+                visible: root.whisperActive
                 text: qsTr("Auto-transcribir al mostrar manuscrito")
                 checkable: true
                 checked: root.autoTranscribeOnShow
                 onTriggered: root.autoTranscribeOnShow = !root.autoTranscribeOnShow
             }
             Platform.MenuItem {
-                visible: FeatureWhisper
+                visible: root.whisperActive
                 text: root.isManuscriptVisible ? qsTr("Ocultar Manuscrito") : qsTr("Mostrar Manuscrito")
                 onTriggered: root.isManuscriptVisible = !root.isManuscriptVisible
             }
-            Platform.MenuSeparator { visible: FeatureWhisper }
+            Platform.MenuSeparator { visible: root.whisperActive }
             Platform.Menu {
                 title: qsTr("Capítulos")
                 Platform.MenuItem {
@@ -2807,7 +2871,7 @@ ApplicationWindow {
             ToolBtn { ico: Icons.save; tip: qsTr("Guardar Proyecto (%1+S)").arg(root.cmdModifier); onClicked: root.handleSaveProject() }
             ToolBtn { ico: Icons.importAudio; tip: qsTr("Importar Audio"); onClicked: importAudioDialog.open() }
             ToolBtn { ico: Icons.exportAudio; tip: qsTr("Exportar Audio"); enabled: TrackModel.count > 0; onClicked: exportDialog.open() }
-            ToolBtn { ico: Icons.publish; tip: qsTr("Publicar en KutPod"); enabled: TrackModel.count > 0; onClicked: { publishWindow.editMode = false; publishWindow.open() } }
+            ToolBtn { ico: Icons.publish; tip: qsTr("Publicar en KutPod"); visible: root.kutpodActive; enabled: TrackModel.count > 0; onClicked: { publishWindow.editMode = false; publishWindow.open() } }
 
             Rectangle { width: 1; height: 24; color: root.divider }
 
@@ -2979,6 +3043,7 @@ ApplicationWindow {
         anchors.fill: parent
         visible: root.showLibrary
         projectsDir: root.prefProjectsDir
+        onlineLibraryEnabled: root.enableOnlineLibrary
         z: 100
 
         onOpenEpisode: (path) => {
