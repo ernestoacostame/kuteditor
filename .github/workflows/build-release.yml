@@ -90,9 +90,24 @@ jobs:
         run: |
           pacman -Syu --noconfirm --needed base-devel cmake ninja git \
             qt6-base qt6-declarative qt6-shadertools vulkan-headers pipewire-jack \
-            rnnoise libsamplerate taglib whisper.cpp
+            rnnoise libsamplerate taglib
 
       - uses: actions/checkout@v6
+
+      - name: Build & Install whisper.cpp (static)
+        run: |
+          git clone --depth 1 https://github.com/ggml-org/whisper.cpp.git /tmp/whisper-src
+          cmake -S /tmp/whisper-src -B /tmp/whisper-build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_SHARED_LIBS=OFF \
+            -DGGML_OPENMP=OFF \
+            -DWHISPER_BUILD_EXAMPLES=OFF \
+            -DWHISPER_BUILD_TESTS=OFF \
+            -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
+            -DCMAKE_INSTALL_PREFIX=/usr
+          cmake --build /tmp/whisper-build --parallel
+          cmake --install /tmp/whisper-build
+          sed -i 's|-lwhisper.*|-lwhisper -lggml -lggml-base -lggml-cpu -lm -lpthread|' /usr/lib/pkgconfig/whisper.pc /usr/lib64/pkgconfig/whisper.pc 2>/dev/null || true
 
       - name: Build .pkg.tar.zst package
         run: |

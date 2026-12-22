@@ -7,7 +7,7 @@ url="https://www.kuteditor.com"
 license=('GPL-3.0-or-later')
 
 # Dependencias del sistema (usamos 'jack' genérico para compatibilidad PipeWire/JACK)
-depends=('qt6-base' 'qt6-declarative' 'qt6-shadertools' 'jack' 'rnnoise' 'libsamplerate' 'taglib' 'whisper.cpp') 
+depends=('qt6-base' 'qt6-declarative' 'qt6-shadertools' 'jack' 'rnnoise' 'libsamplerate' 'taglib') 
 makedepends=('cmake' 'ninja')
 
 # Al estar en la carpeta del proyecto, no necesitamos fuentes externas
