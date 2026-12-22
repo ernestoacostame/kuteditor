@@ -1485,6 +1485,24 @@ Rectangle {
                                 property real dragStartX: 0
                                 property real dragStartY: 0
 
+                                function cancelDrag() {
+                                    pressedInside = false
+                                    if (dragging) {
+                                        const ghostRef = clipRect.ghostVisual
+                                        clipRect.ghostVisual = null
+                                        clipRect.isGhostDragging = false
+                                        clipRect.dragOffsetX = 0
+                                        clipRect.dragOffsetY = 0
+                                        dragging = false
+                                        if (trackRoot.appRoot) {
+                                            trackRoot.appRoot.showTrackDropIndicator(-1, false)
+                                        }
+                                        if (ghostRef) {
+                                            Qt.callLater(function() { ghostRef.destroy() })
+                                        }
+                                    }
+                                }
+
                                 onPressed: (mouse) => {
                                     if (mouse.button === Qt.RightButton) {
                                         if (trackRoot.appRoot.blockContextMenu) return
@@ -1524,6 +1542,7 @@ Rectangle {
 
                                 onPositionChanged: (mouse) => {
                                     if (!pressedInside) return
+                                    if (!pressed) { cancelDrag(); return }
                                     const dx = mouse.x - pressLocalX
                                     const dy = mouse.y - pressLocalY
 
@@ -1618,6 +1637,8 @@ Rectangle {
                                         }
                                     }
                                 }
+
+                                onCanceled: cancelDrag()
 
                                 onWheel: (wheel) => {
                                     const viewX = clipRect.x + wheel.x - appRoot.timelineScrollX
