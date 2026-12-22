@@ -19,7 +19,8 @@
   </provides>
   <content_rating type="oars-1.1" />
   <releases>
-                        <release version="2.93" date="2026-12-22" />
+                            <release version="2.94" date="2026-12-22" />
+<release version="2.93" date="2026-12-22" />
 <release version="2.92" date="2026-12-22" />
 <release version="2.91" date="2026-12-22" />
 <release version="2.90" date="2026-12-21" />
