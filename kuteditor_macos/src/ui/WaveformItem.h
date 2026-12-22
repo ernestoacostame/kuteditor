@@ -40,6 +40,7 @@ class WaveformItem : public QQuickItem {
     Q_PROPERTY(QVariantList envelope READ envelope WRITE setEnvelope NOTIFY envelopeChanged)
     Q_PROPERTY(bool liveMode READ liveMode WRITE setLiveMode NOTIFY liveModeChanged)
     Q_PROPERTY(bool unipolar READ unipolar WRITE setUnipolar NOTIFY unipolarChanged)
+    Q_PROPERTY(int waveformDesign READ waveformDesign WRITE setWaveformDesign NOTIFY waveformDesignChanged)
     Q_PROPERTY(double sampleRate READ sampleRate WRITE setSampleRate NOTIFY sampleRateChanged)
 
     Q_PROPERTY(QColor fillColor READ fillColor WRITE setFillColor NOTIFY colorsChanged)
@@ -84,6 +85,8 @@ public:
     void setLiveMode(bool l);
     bool unipolar() const { return m_unipolar; }
     void setUnipolar(bool u);
+    int waveformDesign() const { return m_waveformDesign; }
+    void setWaveformDesign(int d);
     double sampleRate() const { return m_sampleRate; }
     void setSampleRate(double sr);
     QColor fillColor() const { return m_fillColor; }
@@ -107,6 +110,7 @@ signals:
     void envelopeChanged();
     void liveModeChanged();
     void unipolarChanged();
+    void waveformDesignChanged();
     void sampleRateChanged();
     void colorsChanged();
 
@@ -138,6 +142,7 @@ private:
     double m_sampleRate = 48000.0;
     bool m_liveMode = false;
     bool m_unipolar = true;
+    int m_waveformDesign = 0; // 0 = Hindenburg (unipolar), 1 = Audacity (espaciado), 2 = Reaper (condensado)
 
     QColor m_fillColor{255, 255, 255, 140};
     QColor m_warnColor{250, 209, 56, 160};

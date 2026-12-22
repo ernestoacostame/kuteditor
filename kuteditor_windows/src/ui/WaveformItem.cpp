@@ -76,6 +76,17 @@ void WaveformItem::setUnipolar(bool u) {
     update();
 }
 
+void WaveformItem::setWaveformDesign(int d) {
+    const int clamped = std::clamp(d, 0, 2);
+    if (m_waveformDesign == clamped) return;
+    m_waveformDesign = clamped;
+    m_unipolar = (clamped == 0);
+    m_geometryDirty = true;
+    emit waveformDesignChanged();
+    emit unipolarChanged();
+    update();
+}
+
 void WaveformItem::updateMipmapConnection() {
     if (!m_model) return;
     auto mipmap = m_model->clipMipmap(m_trackIndex, m_clipIndex);
@@ -468,6 +479,10 @@ QSGNode *WaveformItem::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *) 
 
         float maxA = std::clamp(peak.max * g, -1.0f, 1.0f);
         float minA = std::clamp(peak.min * g, -1.0f, 1.0f);
+        if (m_waveformDesign == 2) {
+            maxA = std::copysign(std::pow(std::abs(maxA), 0.78f), maxA);
+            minA = std::copysign(std::pow(std::abs(minA), 0.78f), minA);
+        }
         float absMax = std::max(std::abs(maxA), std::abs(minA));
 
         // Color selection
@@ -480,6 +495,10 @@ QSGNode *WaveformItem::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *) 
             yTop = h - (absMax * h);
             yBot = h;
             if (yBot - yTop < 2.0f) yTop = h - 2.0f;
+        } else if (m_waveformDesign == 1 && ((renderStart + i) % 3 != 0)) {
+            // Audacity: picos espaciados con separación limpia entre barras
+            yTop = midY - 0.5f;
+            yBot = midY + 0.5f;
         } else {
             yTop = midY - (maxA * midY);
             yBot = midY - (minA * midY);
@@ -556,6 +575,9 @@ QSGNode *WaveformItem::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *) 
 
             float absMax = std::max(std::abs(peak.max * g), std::abs(peak.min * g));
             absMax = std::clamp(absMax, 0.0f, 1.0f);
+            if (m_waveformDesign == 2) {
+                absMax = std::pow(absMax, 0.78f);
+            }
             float rmsApprox = absMax * 0.65f;
 
             float rTop, rBot;
@@ -563,6 +585,9 @@ QSGNode *WaveformItem::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *) 
                 rTop = h - (rmsApprox * h);
                 rBot = h;
                 if (rBot - rTop < 1.0f) rTop = h - 1.0f;
+            } else if (m_waveformDesign == 1 && (colX % 3 != 0)) {
+                rTop = midY - 0.5f;
+                rBot = midY + 0.5f;
             } else {
                 rTop = midY - (rmsApprox * midY);
                 rBot = midY + (rmsApprox * midY);

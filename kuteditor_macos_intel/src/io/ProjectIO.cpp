@@ -453,6 +453,9 @@ QByteArray ProjectIO::buildProjectJson() const
             so["file"]       = QString("sources/track%1_src%2.wav").arg(i).arg(s);
             so["sampleRate"] = sr;
             so["channels"]   = ch;
+            const QString srcName = m_trackModel->trackSourceName(i, s);
+            if (!srcName.isEmpty())
+                so["name"]   = srcName;
             srcArr.append(so);
             globalSR = sr;
         }
@@ -599,6 +602,10 @@ bool ProjectIO::applyProjectJson(const QByteArray &json, const QString &extractD
                 }
             }
             const int createdIdx = m_trackModel->addSourceToTrack(trackIdx, samples, sr, ch);
+            const QString srcName = so.value("name").toString();
+            if (createdIdx >= 0 && !srcName.isEmpty()) {
+                m_trackModel->setTrackSourceName(trackIdx, createdIdx, srcName);
+            }
             if (createdIdx != s) {
                 qWarning() << "[ProjectIO] Desajuste sourceIdx esperado=" << s
                            << "creado=" << createdIdx;

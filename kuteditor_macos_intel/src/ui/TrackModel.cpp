@@ -1271,6 +1271,9 @@ QVariantList TrackModel::clipsOf(int index) const {
     QVariantMap m;
     m["clipIndex"] = i;
     m["sourceIdx"] = c.sourceIdx;
+    m["name"] = (c.sourceIdx >= 0 && c.sourceIdx < t.sources.size())
+                    ? t.sources[c.sourceIdx].name
+                    : QString();
     m["startSec"] = double(c.timelineStart) / sr;
     m["endSec"] = double(c.timelineStart + c.length) / sr;
     m["lengthSec"] = double(c.length) / sr;
@@ -1526,6 +1529,9 @@ QVariantMap TrackModel::clipSnapshot(int trackIndex, int clipIndex) const {
   const double sr =
       t.sources.isEmpty() ? 48000.0 : double(t.sources.first().sampleRate);
   m["sourceIdx"] = c.sourceIdx;
+  m["name"] = (c.sourceIdx >= 0 && c.sourceIdx < t.sources.size())
+                  ? t.sources[c.sourceIdx].name
+                  : QString();
   m["timelineStart"] = qint64(c.timelineStart);
   m["sourceOffset"] = qint64(c.sourceOffset);
   m["length"] = qint64(c.length);
@@ -2952,6 +2958,27 @@ int TrackModel::trackSourceCount(int trackIndex) const {
   if (!isValidIndex(trackIndex))
     return 0;
   return m_tracks[trackIndex].sources.size();
+}
+
+QString TrackModel::trackSourceName(int trackIndex, int sourceIdx) const {
+  QMutexLocker lock(&m_bufMutex);
+  if (!isValidIndex(trackIndex))
+    return QString();
+  const auto &srcs = m_tracks[trackIndex].sources;
+  if (sourceIdx < 0 || sourceIdx >= srcs.size())
+    return QString();
+  return srcs[sourceIdx].name;
+}
+
+void TrackModel::setTrackSourceName(int trackIndex, int sourceIdx,
+                                    const QString &name) {
+  QMutexLocker lock(&m_bufMutex);
+  if (!isValidIndex(trackIndex))
+    return;
+  auto &srcs = m_tracks[trackIndex].sources;
+  if (sourceIdx < 0 || sourceIdx >= srcs.size())
+    return;
+  srcs[sourceIdx].name = name;
 }
 
 QVector<float> TrackModel::trackSourceSamples(int trackIndex, int sourceIdx,
@@ -4767,6 +4794,27 @@ bool TrackModel::importAudioFile(int trackIndex, const QString &filePath,
 
         const qint64 tlStart = qint64(std::max(0.0, timelineStartSec) * sr);
         weakThis->addClipRaw(trackIndex, srcIdx, tlStart, 0, frames);
+
+        {
+          QMutexLocker lock(&weakThis->m_bufMutex);
+          Track &trRef = weakThis->m_tracks[trackIndex];
+          const QString baseName = QFileInfo(resolvedPath).completeBaseName().trimmed();
+          if (!baseName.isEmpty()) {
+            if (srcIdx >= 0 && srcIdx < trRef.sources.size()) {
+              trRef.sources[srcIdx].name = baseName;
+            }
+            const QString curName = trRef.name.trimmed();
+            if (curName.isEmpty() || curName.startsWith(QLatin1String("Audio #")) || curName.startsWith(QLatin1String("Pista "))) {
+              trRef.name = baseName;
+              const QModelIndex mi = weakThis->index(trackIndex);
+              lock.unlock();
+              emit weakThis->dataChanged(mi, mi, {NameRole});
+            } else {
+              lock.unlock();
+            }
+            emit weakThis->clipsChanged(trackIndex);
+          }
+        }
 
         qDebug() << "[Import] Importado de forma asíncrona:" << QFileInfo(resolvedPath).fileName()
                  << "(" << frames << "frames," << ch << "ch," << sr << "Hz ) en pista"

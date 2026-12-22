@@ -62,6 +62,7 @@ public:
     QVector<float> peaks;   // una peak por PEAK_WINDOW_FRAMES frames
     int sampleRate = 48000;
     int channels = 2;
+    QString name; // nombre original del audio (ej. archivo importado)
     std::shared_ptr<QVector<float>> processedSamples; // Cache para RNNoise (compartido)
     std::shared_ptr<AudioMipmap> mipmap;
     bool isDirty = true;
@@ -329,6 +330,8 @@ public:
 
   /// Nº de sources en una pista.
   int trackSourceCount(int trackIndex) const;
+  QString trackSourceName(int trackIndex, int sourceIdx) const;
+  void setTrackSourceName(int trackIndex, int sourceIdx, const QString &name);
 
   Q_INVOKABLE bool isSourceDirty(int trackIndex, int sourceIdx) const;
   Q_INVOKABLE void setSourceDirty(int trackIndex, int sourceIdx, bool dirty);

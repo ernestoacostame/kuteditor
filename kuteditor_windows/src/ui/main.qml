@@ -293,6 +293,8 @@ ApplicationWindow {
     property string lastExportPath: ""       // última ruta de exportación usada
     property bool returnPlayheadOnStop: false
     onReturnPlayheadOnStopChanged: AudioEngine.returnPlayheadOnStop = returnPlayheadOnStop
+    property int transportBarPosition: 0     // 0 = abajo (clásico), 1 = arriba (encima), 2 = arriba (debajo)
+    property string waveformStyle: "hindenburg" // "hindenburg", "audacity", "reaper"
 
     Settings {
         id: appSettings
@@ -307,6 +309,8 @@ ApplicationWindow {
         property alias showLibraryOnStart: root.showLibraryOnStart
         property alias returnPlayheadOnStop: root.returnPlayheadOnStop
         property alias autoTranscribeOnShow: root.autoTranscribeOnShow
+        property alias transportBarPosition: root.transportBarPosition
+        property alias waveformStyle: root.waveformStyle
     }
 
     // Factor de zoom del timeline. 1.0 = ajustar a ancho visible.
@@ -1903,8 +1907,8 @@ ApplicationWindow {
     ApplicationWindow {
         id: preferencesDialog
         title: qsTr("Preferencias")
-        width: 560; height: 680
-        minimumWidth: 480; minimumHeight: 500
+        width: 640; height: 720
+        minimumWidth: 520; minimumHeight: 520
         flags: Qt.Window
         color: "#22252a"
 
@@ -2227,6 +2231,289 @@ ApplicationWindow {
                         }
                     }
 
+                    Item { Layout.preferredHeight: 2 }
+
+                    // ── DISEÑO / BARRA DE TRANSPORTE ─────────────────────
+                    Label {
+                        text: qsTr("DISEÑO DE LA BARRA DE TRANSPORTE")
+                        color: root.accent
+                        font.pixelSize: 11; font.bold: true
+                    }
+
+                    GridLayout {
+                        Layout.fillWidth: true
+                        columns: 3
+                        columnSpacing: 10
+                        rowSpacing: 10
+
+                        Repeater {
+                            model: [
+                                {
+                                    pos: 0,
+                                    title: qsTr("Abajo (Clásico)"),
+                                    desc: qsTr("Barra de reproducción y medidor en la parte inferior.")
+                                },
+                                {
+                                    pos: 1,
+                                    title: qsTr("Arriba (Encima)"),
+                                    desc: qsTr("Barra de transporte arriba, encima de las herramientas.")
+                                },
+                                {
+                                    pos: 2,
+                                    title: qsTr("Arriba (Debajo)"),
+                                    desc: qsTr("Barra de transporte debajo de las herramientas.")
+                                }
+                            ]
+                            delegate: Rectangle {
+                                required property var modelData
+                                readonly property bool isActive: root.transportBarPosition === modelData.pos
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: layoutCardCol.implicitHeight + 20
+                                radius: 8
+                                color: "#2a2d32"
+                                border.color: isActive ? root.accent : "#3a3f47"
+                                border.width: isActive ? 2 : 1
+
+                                ColumnLayout {
+                                    id: layoutCardCol
+                                    anchors { fill: parent; margins: 10 }
+                                    spacing: 8
+
+                                    // Miniatura visual del layout
+                                    Rectangle {
+                                        Layout.fillWidth: true
+                                        Layout.preferredHeight: 74
+                                        radius: 5
+                                        color: "#14171c"
+                                        border.color: "#2f343c"
+                                        clip: true
+
+                                        ColumnLayout {
+                                            anchors.fill: parent
+                                            anchors.margins: 4
+                                            spacing: 2
+
+                                            // Barra transporte arriba (encima)
+                                            Rectangle {
+                                                visible: modelData.pos === 1
+                                                Layout.fillWidth: true; Layout.preferredHeight: 10; radius: 2
+                                                color: "#1e2430"; border.color: root.accent; border.width: 1
+                                                Row {
+                                                    anchors.verticalCenter: parent.verticalCenter; anchors.left: parent.left; anchors.leftMargin: 4; spacing: 3
+                                                    Rectangle { width: 6; height: 6; radius: 3; color: "#2ecc71" }
+                                                    Rectangle { width: 6; height: 6; radius: 3; color: root.accent }
+                                                    Rectangle { width: 22; height: 4; radius: 1; color: "#64748b"; anchors.verticalCenter: parent.verticalCenter }
+                                                }
+                                            }
+                                            // Barra de herramientas (Insertar Pista, Exportar...)
+                                            Rectangle {
+                                                Layout.fillWidth: true; Layout.preferredHeight: 8; radius: 2
+                                                color: "#252932"
+                                                Row {
+                                                    anchors.verticalCenter: parent.verticalCenter; anchors.left: parent.left; anchors.leftMargin: 4; spacing: 3
+                                                    Rectangle { width: 8; height: 4; radius: 1; color: "#94a3b8" }
+                                                    Rectangle { width: 8; height: 4; radius: 1; color: "#94a3b8" }
+                                                    Rectangle { width: 8; height: 4; radius: 1; color: "#94a3b8" }
+                                                }
+                                            }
+                                            // Barra transporte arriba (debajo)
+                                            Rectangle {
+                                                visible: modelData.pos === 2
+                                                Layout.fillWidth: true; Layout.preferredHeight: 10; radius: 2
+                                                color: "#1e2430"; border.color: root.accent; border.width: 1
+                                                Row {
+                                                    anchors.verticalCenter: parent.verticalCenter; anchors.left: parent.left; anchors.leftMargin: 4; spacing: 3
+                                                    Rectangle { width: 6; height: 6; radius: 3; color: "#2ecc71" }
+                                                    Rectangle { width: 6; height: 6; radius: 3; color: root.accent }
+                                                    Rectangle { width: 22; height: 4; radius: 1; color: "#64748b"; anchors.verticalCenter: parent.verticalCenter }
+                                                }
+                                            }
+                                            // Área de pistas
+                                            Rectangle {
+                                                Layout.fillWidth: true; Layout.fillHeight: true; radius: 2
+                                                color: "#1a1d23"; border.color: "#2a2e36"
+                                            }
+                                            // Barra transporte abajo
+                                            Rectangle {
+                                                visible: modelData.pos === 0
+                                                Layout.fillWidth: true; Layout.preferredHeight: 10; radius: 2
+                                                color: "#1e2430"; border.color: root.accent; border.width: 1
+                                                Row {
+                                                    anchors.verticalCenter: parent.verticalCenter; anchors.left: parent.left; anchors.leftMargin: 4; spacing: 3
+                                                    Rectangle { width: 6; height: 6; radius: 3; color: "#2ecc71" }
+                                                    Rectangle { width: 6; height: 6; radius: 3; color: root.accent }
+                                                    Rectangle { width: 22; height: 4; radius: 1; color: "#64748b"; anchors.verticalCenter: parent.verticalCenter }
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    Label {
+                                        text: modelData.title
+                                        color: root.textPri
+                                        font.pixelSize: 12; font.bold: true
+                                        Layout.fillWidth: true
+                                        elide: Text.ElideRight
+                                    }
+                                    Label {
+                                        text: modelData.desc
+                                        color: root.textSec
+                                        font.pixelSize: 10
+                                        wrapMode: Text.WordWrap
+                                        Layout.fillWidth: true
+                                        Layout.preferredWidth: 0
+                                    }
+                                    Button {
+                                        Layout.fillWidth: true
+                                        implicitHeight: 28
+                                        text: isActive ? qsTr("✓ Aplicado") : qsTr("Aplicar")
+                                        onClicked: root.transportBarPosition = modelData.pos
+                                        background: Rectangle {
+                                            radius: 5
+                                            color: isActive ? root.accent : (parent.hovered ? "#3a3f47" : "#22252a")
+                                            border.color: isActive ? root.accent : "#444952"
+                                        }
+                                        contentItem: Label {
+                                            text: parent.text; color: isActive ? "#ffffff" : root.textPri
+                                            font.pixelSize: 11; font.bold: isActive
+                                            horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Item { Layout.preferredHeight: 2 }
+
+                    // ── ESTILO DE FORMA DE ONDA ──────────────────────────
+                    Label {
+                        text: qsTr("ESTILO DE FORMA DE ONDA")
+                        color: root.accent
+                        font.pixelSize: 11; font.bold: true
+                    }
+
+                    GridLayout {
+                        Layout.fillWidth: true
+                        columns: 3
+                        columnSpacing: 10
+                        rowSpacing: 10
+
+                        Repeater {
+                            model: [
+                                {
+                                    id: "hindenburg",
+                                    title: qsTr("Hindenburg"),
+                                    desc: qsTr("La onda sale desde abajo hacia arriba (por defecto)."),
+                                    unipolar: true,
+                                    spaced: false,
+                                    bars: [12, 26, 36, 18, 30, 42, 22, 14, 34, 28, 38, 16, 24, 32, 12, 28, 36, 20, 14]
+                                },
+                                {
+                                    id: "audacity",
+                                    title: qsTr("Audacity (Espaciada)"),
+                                    desc: qsTr("Onda centrada con picos más espaciados y definidos."),
+                                    unipolar: false,
+                                    spaced: true,
+                                    bars: [12, 28, 38, 18, 32, 42, 24, 16, 36, 30, 38, 18]
+                                },
+                                {
+                                    id: "reaper",
+                                    title: qsTr("Reaper (Condensada)"),
+                                    desc: qsTr("Onda centrada con picos más densos y condensados."),
+                                    unipolar: false,
+                                    spaced: false,
+                                    bars: [22, 34, 42, 28, 38, 44, 32, 24, 40, 36, 42, 26, 34, 38, 22, 36, 42, 30, 24]
+                                }
+                            ]
+                            delegate: Rectangle {
+                                id: waveCardRoot
+                                required property var modelData
+                                readonly property bool isActive: root.waveformStyle === modelData.id
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: waveCardCol.implicitHeight + 20
+                                radius: 8
+                                color: "#2a2d32"
+                                border.color: isActive ? root.accent : "#3a3f47"
+                                border.width: isActive ? 2 : 1
+
+                                ColumnLayout {
+                                    id: waveCardCol
+                                    anchors { fill: parent; margins: 10 }
+                                    spacing: 8
+
+                                    // Miniatura visual de forma de onda (mismo color, distinto diseño)
+                                    Rectangle {
+                                        Layout.fillWidth: true
+                                        Layout.preferredHeight: 54
+                                        radius: 5
+                                        color: "#263342"
+                                        border.color: "#2f343c"
+                                        clip: true
+
+                                        Rectangle {
+                                            visible: !modelData.unipolar
+                                            anchors.left: parent.left; anchors.right: parent.right
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            height: 1; color: Qt.rgba(1, 1, 1, 0.22)
+                                        }
+                                        Row {
+                                            id: wavePreviewRow
+                                            anchors.horizontalCenter: parent.horizontalCenter
+                                            anchors.bottom: parent.bottom
+                                            anchors.bottomMargin: waveCardRoot.modelData.unipolar ? 3 : 4
+                                            height: 46
+                                            spacing: waveCardRoot.modelData.spaced ? 5 : 2
+                                            Repeater {
+                                                model: waveCardRoot.modelData.bars
+                                                delegate: Rectangle {
+                                                    required property int modelData
+                                                    width: 4
+                                                    height: modelData
+                                                    radius: 1
+                                                    y: waveCardRoot.modelData.unipolar ? (parent.height - height) : ((parent.height - height) / 2)
+                                                    color: "#c8ffffff"
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    Label {
+                                        text: modelData.title
+                                        color: root.textPri
+                                        font.pixelSize: 12; font.bold: true
+                                        Layout.fillWidth: true
+                                        elide: Text.ElideRight
+                                    }
+                                    Label {
+                                        text: modelData.desc
+                                        color: root.textSec
+                                        font.pixelSize: 10
+                                        wrapMode: Text.WordWrap
+                                        Layout.fillWidth: true
+                                        Layout.preferredWidth: 0
+                                    }
+                                    Button {
+                                        Layout.fillWidth: true
+                                        implicitHeight: 28
+                                        text: isActive ? qsTr("✓ Aplicado") : qsTr("Aplicar")
+                                        onClicked: root.waveformStyle = modelData.id
+                                        background: Rectangle {
+                                            radius: 5
+                                            color: isActive ? root.accent : (parent.hovered ? "#3a3f47" : "#22252a")
+                                            border.color: isActive ? root.accent : "#444952"
+                                        }
+                                        contentItem: Label {
+                                            text: parent.text; color: isActive ? "#ffffff" : root.textPri
+                                            font.pixelSize: 11; font.bold: isActive
+                                            horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     Item { Layout.preferredHeight: 16 }
                 }
             }
@@ -2444,10 +2731,27 @@ ApplicationWindow {
     }
 
     // ---------- Barra superior: iconos SVG, estilo Hindenburg Pro ----------
-    header: ToolBar {
+    header: Item {
         visible: !root.showLibrary
-        background: Rectangle { color: root.panelBg }
-        height: 40
+        implicitHeight: visible ? headerCol.implicitHeight : 0
+
+        ColumnLayout {
+            id: headerCol
+            anchors.fill: parent
+            spacing: 0
+
+            Loader {
+                Layout.fillWidth: true
+                Layout.preferredHeight: active ? 44 : 0
+                active: !root.showLibrary && root.transportBarPosition === 1
+                sourceComponent: transportBarComp
+            }
+
+            ToolBar {
+                Layout.fillWidth: true
+                visible: !root.showLibrary
+                background: Rectangle { color: root.panelBg }
+                height: 40
 
         RowLayout {
             anchors.fill: parent
@@ -2646,6 +2950,15 @@ ApplicationWindow {
                 onActivated: { if (!_updating) PipeWireManager.outputDeviceId = currentValue !== undefined ? currentValue : "" }
                 ToolTip.text: qsTr("Dispositivo de salida")
                 ToolTip.visible: hovered
+            }
+        }
+    }
+
+            Loader {
+                Layout.fillWidth: true
+                Layout.preferredHeight: active ? 44 : 0
+                active: !root.showLibrary && root.transportBarPosition === 2
+                sourceComponent: transportBarComp
             }
         }
     }
@@ -3359,11 +3672,34 @@ ApplicationWindow {
     Timer { id: vuPeakLTimer; interval: 2000; onTriggered: root._vuPeakL = 0 }
     Timer { id: vuPeakRTimer; interval: 2000; onTriggered: root._vuPeakR = 0 }
 
-    footer: ToolBar {
-        id: transportBar
-        visible: !root.showLibrary
-        background: Rectangle { color: "#1a1d21"; border.color: root.divider; border.width: 1 }
-        height: 44
+    footer: Item {
+        visible: !root.showLibrary && root.transportBarPosition === 0
+        implicitHeight: visible ? 44 : 0
+        Loader {
+            anchors.fill: parent
+            active: !root.showLibrary && root.transportBarPosition === 0
+            sourceComponent: transportBarComp
+        }
+    }
+
+    Component {
+        id: transportBarComp
+        ToolBar {
+            id: transportBar
+            background: Rectangle {
+                color: "#1a1d21"
+                Rectangle {
+                    visible: root.transportBarPosition === 0
+                    anchors.top: parent.top; anchors.left: parent.left; anchors.right: parent.right
+                    height: 1; color: root.divider
+                }
+                Rectangle {
+                    visible: root.transportBarPosition !== 0
+                    anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right
+                    height: 1; color: root.divider
+                }
+            }
+            height: 44
 
         RowLayout {
             anchors.fill: parent
@@ -3685,6 +4021,7 @@ ApplicationWindow {
 
 
         }
+    }
     }
 
     // ---------- Exportación (ahora en panel lateral derecho) ----------

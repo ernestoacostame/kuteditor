@@ -1444,7 +1444,9 @@ Rectangle {
                             Label {
                                 id: clipTitleLabel
                                 anchors.verticalCenter: parent.verticalCenter
-                                text: (trackRoot.trackName || qsTr("Audio")) + " #" + (clipRect.index + 1)
+                                text: (modelData && modelData.name && modelData.name.length > 0)
+                                      ? modelData.name
+                                      : ((trackRoot.trackName || qsTr("Audio")) + " #" + (clipRect.index + 1))
                                 color: "#ffffff"
                                 font.pixelSize: 10
                                 font.bold: true
@@ -1767,8 +1769,9 @@ Rectangle {
 
                             gain: trackRoot.gain * clipRect._liveGain
                             liveMode: clipRect.isRecordingClip
+                            waveformDesign: appRoot.waveformStyle === "audacity" ? 1 : (appRoot.waveformStyle === "reaper" ? 2 : 0)
 
-                            // Colores premium
+                            // Colores premium (sin cambios)
                             fillColor: "#8cffffff"
                             warnColor: "#a0fad138"
                             clipColor: "#b4f24d3d"
