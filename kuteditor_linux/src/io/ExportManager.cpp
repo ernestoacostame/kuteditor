@@ -11,6 +11,8 @@
 #include <QProcess>
 #include <QFileInfo>
 #include <QCoreApplication>
+#include <QElapsedTimer>
+#include <QRegularExpression>
 #include <QStandardPaths>
 #include <QTemporaryFile>
 #include <QDir>
@@ -947,7 +949,7 @@ bool ExportManager::exportViaFlame(const QString &filePath, const QVector<float>
         QFile::remove(tmpWavPath);
         return false;
     }
-    emit exportProgress(85); QCoreApplication::processEvents();
+    emit exportProgress(80); QCoreApplication::processEvents();
 
     QStringList args;
     args << "-b" << "96"
@@ -982,20 +984,44 @@ bool ExportManager::exportViaFlame(const QString &filePath, const QVector<float>
         QFile::remove(tmpWavPath);
         return false;
     }
-    if (!fl.waitForFinished(120000)) {
-        m_lastError = tr("flame no terminó a tiempo");
-        fl.kill();
-        QFile::remove(tmpWavPath);
-        return false;
+
+    QString out;
+    int lastPct = -1;
+    QElapsedTimer timer;
+    timer.start();
+    const QRegularExpression rePct(QStringLiteral(R"((\d{1,3})%)"));
+    while (fl.state() != QProcess::NotRunning) {
+        fl.waitForReadyRead(80);
+        const QString chunk = QString::fromUtf8(fl.readAll());
+        if (!chunk.isEmpty()) {
+            out += chunk;
+            auto it = rePct.globalMatch(chunk);
+            int pct = -1;
+            while (it.hasNext()) {
+                pct = it.next().captured(1).toInt();
+            }
+            if (pct >= 0 && pct <= 100 && pct != lastPct) {
+                lastPct = pct;
+                emit exportProgress(80 + (pct * 18) / 100);
+            }
+        }
+        QCoreApplication::processEvents();
+        if (timer.elapsed() > 120000) {
+            m_lastError = tr("flame no terminó a tiempo");
+            fl.kill();
+            fl.waitForFinished(1000);
+            QFile::remove(tmpWavPath);
+            return false;
+        }
     }
-    const QString out = QString::fromUtf8(fl.readAll());
+    out += QString::fromUtf8(fl.readAll());
     QFile::remove(tmpWavPath);
 
     if (fl.exitCode() != 0) {
         m_lastError = tr("flame devolvió error:\n%1").arg(out);
         return false;
     }
-    emit exportProgress(96); QCoreApplication::processEvents();
+    emit exportProgress(98); QCoreApplication::processEvents();
 
 #ifdef HAVE_TAGLIB
     if (m_chapterModel && m_chapterModel->count() > 0) {
