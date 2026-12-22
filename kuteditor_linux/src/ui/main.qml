@@ -2353,26 +2353,26 @@ ApplicationWindow {
                                 {
                                     id: "hindenburg",
                                     title: qsTr("Hindenburg"),
-                                    desc: qsTr("Onda blanca translúcida sobre clip de color."),
-                                    bg: "#263342",
-                                    waveCol: "#d0ffffff",
-                                    axisCol: "transparent"
+                                    desc: qsTr("La onda sale desde abajo hacia arriba (por defecto)."),
+                                    unipolar: true,
+                                    spaced: false,
+                                    bars: [12, 26, 36, 18, 30, 42, 22, 14, 34, 28, 38, 16, 24, 32, 12, 28, 36, 20, 14]
                                 },
                                 {
                                     id: "audacity",
-                                    title: qsTr("Audacity (Púrpura)"),
-                                    desc: qsTr("Estilo clásico con onda púrpura sobre fondo claro."),
-                                    bg: "#dde1f5",
-                                    waveCol: "#5c60d6",
-                                    axisCol: "#9fa6d8"
+                                    title: qsTr("Audacity (Espaciada)"),
+                                    desc: qsTr("Onda centrada con picos más espaciados y definidos."),
+                                    unipolar: false,
+                                    spaced: true,
+                                    bars: [12, 28, 38, 18, 32, 42, 24, 16, 36, 30, 38, 18]
                                 },
                                 {
                                     id: "reaper",
-                                    title: qsTr("Reaper (Negro)"),
-                                    desc: qsTr("Onda negra sólida sobre fondo gris pizarra."),
-                                    bg: "#747b7e",
-                                    waveCol: "#141618",
-                                    axisCol: "#26292c"
+                                    title: qsTr("Reaper (Condensada)"),
+                                    desc: qsTr("Onda centrada con picos más densos y condensados."),
+                                    unipolar: false,
+                                    spaced: false,
+                                    bars: [22, 34, 42, 28, 38, 44, 32, 24, 40, 36, 42, 26, 34, 38, 22, 36, 42, 30, 24]
                                 }
                             ]
                             delegate: Rectangle {
@@ -2390,36 +2390,40 @@ ApplicationWindow {
                                     anchors { fill: parent; margins: 10 }
                                     spacing: 8
 
-                                    // Miniatura visual de forma de onda
+                                    // Miniatura visual de forma de onda (mismo color, distinto diseño)
                                     Rectangle {
                                         Layout.fillWidth: true
                                         Layout.preferredHeight: 54
                                         radius: 5
-                                        color: modelData.bg
+                                        color: "#263342"
                                         border.color: "#2f343c"
                                         clip: true
 
                                         Rectangle {
-                                            visible: modelData.axisCol !== "transparent"
+                                            visible: !modelData.unipolar
                                             anchors.left: parent.left; anchors.right: parent.right
                                             anchors.verticalCenter: parent.verticalCenter
-                                            height: 1; color: modelData.axisCol
+                                            height: 1; color: Qt.rgba(1, 1, 1, 0.22)
                                         }
                                         Row {
-                                            anchors.centerIn: parent
-                                            spacing: 2
+                                            anchors.horizontalCenter: parent.horizontalCenter
+                                            anchors.bottom: modelData.unipolar ? parent.bottom : undefined
+                                            anchors.bottomMargin: modelData.unipolar ? 4 : 0
+                                            anchors.verticalCenter: modelData.unipolar ? undefined : parent.verticalCenter
+                                            spacing: modelData.spaced ? 5 : 2
                                             Repeater {
-                                                model: [10, 26, 36, 18, 30, 40, 22, 14, 34, 28, 38, 16, 24, 32, 12, 28, 36, 20, 14]
+                                                model: modelData.bars
                                                 delegate: Rectangle {
                                                     required property int modelData
                                                     width: 4
                                                     height: modelData
                                                     radius: 1
-                                                    anchors.verticalCenter: parent.verticalCenter
-                                                    color: waveCardPreviewColor
-                                                    property color waveCardPreviewColor: parent.parent.parent.modelData ? parent.parent.parent.modelData.waveCol : "#ffffff"
+                                                    anchors.bottom: wavePreviewRow.parent.parent.modelData && wavePreviewRow.parent.parent.modelData.unipolar ? parent.bottom : undefined
+                                                    anchors.verticalCenter: wavePreviewRow.parent.parent.modelData && wavePreviewRow.parent.parent.modelData.unipolar ? undefined : parent.verticalCenter
+                                                    color: "#c8ffffff"
                                                 }
                                             }
+                                            id: wavePreviewRow
                                         }
                                     }
 

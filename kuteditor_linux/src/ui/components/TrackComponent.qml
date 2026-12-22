@@ -1379,14 +1379,10 @@ Rectangle {
 
                         radius: 3
                         clip: true
-                        color: appRoot.waveformStyle === "audacity"
-                               ? (isSelected ? "#c9cef0" : "#dde1f5")
-                               : (appRoot.waveformStyle === "reaper"
-                                  ? (isSelected ? "#8a9295" : "#747b7e")
-                                  : Qt.rgba(trackRoot.trackColor.r,
-                                            trackRoot.trackColor.g,
-                                            trackRoot.trackColor.b,
-                                            isSelected ? 0.55 : 0.35))
+                        color: Qt.rgba(trackRoot.trackColor.r,
+                                       trackRoot.trackColor.g,
+                                       trackRoot.trackColor.b,
+                                       isSelected ? 0.55 : 0.35)
                         border.color: trackRoot.trackColor
                         border.width: isSelected ? 2 : 1
                         opacity: (isRecordingClip && liveLengthSec <= 0) ? 0
@@ -1768,29 +1764,12 @@ Rectangle {
 
                             gain: trackRoot.gain * clipRect._liveGain
                             liveMode: clipRect.isRecordingClip
-                            unipolar: false
-                            showRms: appRoot.waveformStyle !== "reaper"
+                            waveformDesign: appRoot.waveformStyle === "audacity" ? 1 : (appRoot.waveformStyle === "reaper" ? 2 : 0)
 
-                            // Colores según estilo de onda en Preferencias
-                            fillColor: appRoot.waveformStyle === "audacity"
-                                       ? "#5c60d6"
-                                       : (appRoot.waveformStyle === "reaper" ? "#141618" : "#8cffffff")
-                            rmsColor: appRoot.waveformStyle === "audacity"
-                                      ? "#8c90f0"
-                                      : Qt.rgba(1, 1, 1, 0.32)
-                            warnColor: appRoot.waveformStyle === "reaper" ? "#b45309" : "#a0fad138"
-                            clipColor: appRoot.waveformStyle === "reaper" ? "#dc2626" : "#b4f24d3d"
-
-                            Rectangle {
-                                visible: appRoot.waveformStyle === "audacity" || appRoot.waveformStyle === "reaper"
-                                anchors.left: parent.left
-                                anchors.right: parent.right
-                                anchors.verticalCenter: parent.verticalCenter
-                                height: 1
-                                color: appRoot.waveformStyle === "reaper" ? "#26292c" : "#9fa6d8"
-                                opacity: 0.75
-                                z: 1
-                            }
+                            // Colores premium (sin cambios)
+                            fillColor: "#8cffffff"
+                            warnColor: "#a0fad138"
+                            clipColor: "#b4f24d3d"
 
                             // Construir la envolvente normalizada (x en segundos)
                             function buildEnvelope() {
