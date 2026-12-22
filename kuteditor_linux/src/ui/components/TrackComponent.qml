@@ -1441,7 +1441,9 @@ Rectangle {
                             Label {
                                 id: clipTitleLabel
                                 anchors.verticalCenter: parent.verticalCenter
-                                text: (trackRoot.trackName || qsTr("Audio")) + " #" + (clipRect.index + 1)
+                                text: (modelData && modelData.name && modelData.name.length > 0)
+                                      ? modelData.name
+                                      : ((trackRoot.trackName || qsTr("Audio")) + " #" + (clipRect.index + 1))
                                 color: "#ffffff"
                                 font.pixelSize: 10
                                 font.bold: true
