@@ -119,7 +119,7 @@ Rectangle {
                     }
                 }
                 Label {
-                    visible: (formatCombo.currentValue === "mp3" || formatCombo.currentValue === "ogg" || formatCombo.currentValue === "flac") && !ExportManager.isFfmpegAvailable()
+                    visible: (formatCombo.currentValue === "ogg" || formatCombo.currentValue === "flac" || (formatCombo.currentValue === "mp3" && !(mp3EncoderCombo.currentValue === "flame" && ExportManager.hasFlame()))) && !ExportManager.isFfmpegAvailable()
                     text: qsTr("⚠️ ffmpeg no está instalado. Para exportar a este formato debes instalar ffmpeg o seleccionar M4A o WAV (nativos sin dependencias).")
                     color: "#e67e22"
                     font.pixelSize: 11
