@@ -893,6 +893,7 @@ void TrackModel::finishRecording(int index) {
         }
         src.mipmap->loadFromVector(src.samplesVec(), src.channels, src.sampleRate);
       }
+      invalidateFlatCache(m_tracks[index]);
     }
   }
 
