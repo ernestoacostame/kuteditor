@@ -8,7 +8,6 @@ Info.plist
 
 # 3rdparty heavy binaries
 3rdparty/sparkle_tools/
-3rdparty/ffmpeg/ffmpeg
 
 # Distribution
 dist/

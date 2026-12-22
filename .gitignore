@@ -52,7 +52,6 @@ sparkle_private_key*
 
 # Binarios pesados de terceros en macOS
 kuteditor_macos/3rdparty/sparkle_tools/
-kuteditor_macos/3rdparty/ffmpeg/ffmpeg
 
 # Paquetes y archivos comprimidos
 *.tar.gz
