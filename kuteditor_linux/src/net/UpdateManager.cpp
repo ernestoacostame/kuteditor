@@ -18,7 +18,7 @@
 #include <algorithm>
 
 #ifndef APP_VERSION
-#define APP_VERSION "2.93"
+#define APP_VERSION "2.94"
 #endif
 
 static const char *kReleasesApiUrl = "https://api.github.com/repos/ernestoacostame/kuteditor/releases/latest";
