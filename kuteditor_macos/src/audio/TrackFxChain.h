@@ -141,6 +141,10 @@ public:
     void process(float *buffer, int nFrames, int channels, int sampleRate)
     {
         for (auto *fx : m_chain) {
+            // El DeNoiser por pista se aplica offline (processedSamples,
+            // mezclado en TrackModel::readMixSegment / rebuildFlatCache).
+            // Procesarlo aquí otra vez lo aplicaba dos veces.
+            if (fx == m_deNoiser) continue;
             if (fx->enabled())
                 fx->process(buffer, nFrames, channels, sampleRate);
         }

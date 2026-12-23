@@ -242,6 +242,7 @@ TrackModel::TrackModel(QObject *parent) : QAbstractListModel(parent) {
 // ============================================================================
 int TrackModel::rowCount(const QModelIndex &parent) const {
   Q_UNUSED(parent);
+  QMutexLocker lock(&m_bufMutex);
   return m_tracks.size();
 }
 
@@ -371,18 +372,11 @@ void TrackModel::addTrack(const QString &name, const QColor &color) {
     t.color = palette[m_tracks.size() % 8];
   }
   t.fxChain = new TrackFxChain(this);
-  connect(t.fxChain, &TrackFxChain::changed, this, [this, name]() {
-    // Find track index by name or just iterate
-    for (int i = 0; i < m_tracks.size(); ++i) {
-      if (m_tracks[i].fxChain == qobject_cast<TrackFxChain *>(sender())) {
-        // Trigger a non-const method to check and start workers
-        QMetaObject::invokeMethod(this, "checkRNNoiseProcessing",
-                                  Qt::QueuedConnection, Q_ARG(int, i));
-        break;
-      }
-    }
-  });
-  m_tracks.append(t);
+  connectFxChain(t.fxChain);
+  {
+    QMutexLocker lock(&m_bufMutex);   // el hilo de audio itera m_tracks
+    m_tracks.append(t);
+  }
   endInsertRows();
   emit countChanged();
   qDebug() << "[TrackModel] Pista añadida:" << name;
@@ -402,16 +396,11 @@ void TrackModel::insertTrackAt(int index, const QString &name) {
                                    QColor("#e67e22"), QColor("#34495e")};
   t.color = palette[index % 8];
   t.fxChain = new TrackFxChain(this);
-  connect(t.fxChain, &TrackFxChain::changed, this, [this, name]() {
-    for (int i = 0; i < m_tracks.size(); ++i) {
-      if (m_tracks[i].fxChain == qobject_cast<TrackFxChain *>(sender())) {
-        QMetaObject::invokeMethod(this, "checkRNNoiseProcessing",
-                                  Qt::QueuedConnection, Q_ARG(int, i));
-        break;
-      }
-    }
-  });
-  m_tracks.insert(index, t);
+  connectFxChain(t.fxChain);
+  {
+    QMutexLocker lock(&m_bufMutex);
+    m_tracks.insert(index, t);
+  }
   endInsertRows();
   emit countChanged();
 }
@@ -420,10 +409,74 @@ void TrackModel::removeTrack(int index) {
   if (!isValidIndex(index))
     return;
   beginRemoveRows(QModelIndex(), index, index);
-  m_tracks.remove(index);
+  Track removed;
+  {
+    // Bajo el mutex: el hilo de audio no puede estar iterando la pista.
+    // La pista se destruye fuera del lock (libera buffers grandes).
+    QMutexLocker lock(&m_bufMutex);
+    removed = std::move(m_tracks[index]);
+    m_tracks.remove(index);
+  }
   endRemoveRows();
+  // Ya no es alcanzable desde el hilo de audio: liberar la cadena FX
+  // (antes se filtraba con sus ~17 QObjects).
+  if (removed.fxChain)
+    removed.fxChain->deleteLater();
   emit countChanged();
   emit armedChanged();
+}
+
+void TrackModel::detachSamples(AudioSource &s, int trackIndex) {
+  bool detached = false;
+  if (s.isMmapped()) {
+    // El mipmap puede retener el buffer (loadExternal): no cuenta como copia.
+    long owners = s.mmapBuffer.use_count();
+    if (s.mipmap && s.mipmap->externalOwner() ==
+                        static_cast<const void *>(s.mmapBuffer.get()))
+      --owners;
+    if (owners > 1) {
+      auto nb = std::make_shared<MmapAudioBuffer>();
+      if (nb->fromVector(s.mmapBuffer->constData(), s.mmapBuffer->size())) {
+        s.mmapBuffer = std::move(nb);
+      } else {
+        auto v = std::make_shared<QVector<float>>(qsizetype(s.samplesSize()));
+        std::memcpy(v->data(), s.samplesConstData(),
+                    size_t(s.samplesSize()) * sizeof(float));
+        s.mmapBuffer.reset();
+        s.samples = std::move(v);
+      }
+      detached = true;
+    }
+  } else if (s.samples && s.samples.use_count() > 1) {
+    s.samples = std::make_shared<QVector<float>>(*s.samples);
+    detached = true;
+  }
+  // El mipmap compartido sigue sirviendo a las otras copias; esta necesita
+  // uno propio (los llamadores lo recargan tras modificar los samples).
+  if (detached)
+    s.mipmap = std::make_shared<AudioMipmap>();
+  // La caché de RNNoise corresponde a los samples anteriores: soltar la
+  // referencia (no clear(): está compartida) y reprocesar.
+  if (s.processedSamples) {
+    s.processedSamples.reset();
+    QMetaObject::invokeMethod(this, "checkRNNoiseProcessing",
+                              Qt::QueuedConnection, Q_ARG(int, trackIndex));
+  }
+}
+
+void TrackModel::connectFxChain(TrackFxChain *fx) {
+  if (!fx)
+    return;
+  connect(fx, &TrackFxChain::changed, this, [this, fx]() {
+    for (int i = 0; i < m_tracks.size(); ++i) {
+      if (m_tracks[i].fxChain == fx) {
+        // Trigger a non-const method to check and start workers
+        QMetaObject::invokeMethod(this, "checkRNNoiseProcessing",
+                                  Qt::QueuedConnection, Q_ARG(int, i));
+        break;
+      }
+    }
+  });
 }
 
 void TrackModel::updateTrackColor(int index, const QColor &color) {
@@ -522,13 +575,17 @@ void TrackModel::moveTrack(int from, int to) {
   } else {
     beginMoveRows(QModelIndex(), from, from, QModelIndex(), to);
   }
-  m_tracks.move(from, to);
+  {
+    QMutexLocker lock(&m_bufMutex);
+    m_tracks.move(from, to);
+  }
   endMoveRows();
   emit countChanged();
 }
 
 QVariantMap TrackModel::getTrackData(int index) const {
   QVariantMap m;
+  QMutexLocker outerLock(&m_bufMutex);
   if (!isValidIndex(index))
     return m;
   const Track &t = m_tracks[index];
@@ -569,12 +626,22 @@ void TrackModel::clearAudio(int index) {
 }
 
 TrackFxChain *TrackModel::trackFxChain(int index) {
+  QMutexLocker lock(&m_bufMutex);
   if (!isValidIndex(index))
     return nullptr;
   Track &t = m_tracks[index];
-  if (!t.fxChain)
+  if (!t.fxChain) {
     t.fxChain = new TrackFxChain(this);
+    connectFxChain(t.fxChain);
+  }
   return t.fxChain;
+}
+
+TrackFxChain *TrackModel::trackFxChainIfExists(int index) const {
+  QMutexLocker lock(&m_bufMutex);
+  if (!isValidIndex(index))
+    return nullptr;
+  return m_tracks[index].fxChain;
 }
 
 int TrackModel::armedCount() const {
@@ -601,6 +668,7 @@ QString TrackModel::trackDeviceId(int index) const {
 
 TrackModel::MixerSnapshot TrackModel::mixerSnapshot(int index) const {
   MixerSnapshot s;
+  QMutexLocker lock(&m_bufMutex);
   if (!isValidIndex(index))
     return s;
   const Track &t = m_tracks[index];
@@ -614,6 +682,7 @@ TrackModel::MixerSnapshot TrackModel::mixerSnapshot(int index) const {
 }
 
 bool TrackModel::anyTrackInSolo() const {
+  QMutexLocker lock(&m_bufMutex);
   for (const auto &t : m_tracks)
     if (t.solo)
       return true;
@@ -753,7 +822,12 @@ void TrackModel::rebuildFlatCache(const Track &t) const {
       // Fade in / fade out mode: add with fade gain
       const float cg = c.gain;
       const qint64 fin = std::min<qint64>(c.fadeInLen, copyN);
-      const qint64 fout = std::min<qint64>(c.fadeOutLen, copyN);
+      // fin + fout <= copyN: si se solapan, ambos bucles sumarían sobre las
+      // mismas muestras (hasta +6 dB) y el export sonaría distinto que el
+      // playback (readMixSegment usa else-if).
+      const qint64 fout = std::min<qint64>(c.fadeOutLen, copyN - fin);
+      // Rampa de fade-out con su longitud completa (como readMixSegment).
+      const qint64 foutRamp = std::max<qint64>(1, std::min<qint64>(c.fadeOutLen, copyN));
 
       // Fade-in region
       for (qint64 i = 0; i < fin; ++i) {
@@ -773,7 +847,7 @@ void TrackModel::rebuildFlatCache(const Track &t) const {
       }
       // Fade-out region
       for (qint64 i = 0; i < fout; ++i) {
-        const float g = float(fout - i) / float(fout) * cg;
+        const float g = float(fout - i) / float(foutRamp) * cg;
         const qint64 f = copyN - fout + i;
         for (int k = 0; k < ch; ++k) {
           dst[f * ch + k] += getSrcSample(f, k) * g;
@@ -895,8 +969,15 @@ void TrackModel::finishRecording(int index) {
       }
       invalidateFlatCache(m_tracks[index]);
     }
+    // Un clip grabado antes de clips existentes queda desordenado; el
+    // resto del código (y readMixSegment) asume orden por timelineStart.
+    std::stable_sort(m_tracks[index].clips.begin(), m_tracks[index].clips.end(),
+                     [](const Clip &a, const Clip &b) {
+                       return a.timelineStart < b.timelineStart;
+                     });
   }
 
+  emit trackPeaksUpdated(index);
   // Emite clipsChanged para que la UI refresque el snapshot (clipsOf) con
   // el endSec final del clip que se estaba grabando. Sin esto, el delegate
   // sigue con el modelData de cuando el clip se creó (length=0) y queda
@@ -908,11 +989,13 @@ void TrackModel::finishRecording(int index) {
 void TrackModel::writeSamplesAt(int index, qint64 startFrame,
                                 const float *interleaved, int nFrames,
                                 int sampleRate, int channels) {
-  if (!isValidIndex(index) || !interleaved || nFrames <= 0)
+  if (!interleaved || nFrames <= 0)
     return;
 
   {
     QMutexLocker lock(&m_bufMutex);
+    if (!isValidIndex(index))
+      return;
     Track &t = m_tracks[index];
 
     // Caso 1: hay un clip en grabación → extenderlo.
@@ -961,8 +1044,26 @@ void TrackModel::writeSamplesAt(int index, qint64 startFrame,
     // Si la grabación no está activa (o ya finalizó), descartar buffers sobrantes en tránsito.
   }
 
-  emit trackPeaksUpdated(index);
-  emitRowChanged(index, {DurationRole, HasAudioRole});
+  // Se llama desde el hilo de audio: NO emitir señales de modelo aquí
+  // (deben salir del hilo del modelo y cada emit encola eventos con malloc).
+  // AudioEngine::onUpdateTimer llama a flushLiveRecordingUpdates().
+  m_liveRecDirty.store(true, std::memory_order_release);
+}
+
+void TrackModel::flushLiveRecordingUpdates() {
+  if (!m_liveRecDirty.exchange(false, std::memory_order_acq_rel))
+    return;
+  QVector<int> recIdx;
+  {
+    QMutexLocker lock(&m_bufMutex);
+    for (int i = 0; i < m_tracks.size(); ++i)
+      if (m_tracks[i].recordingClipIdx >= 0)
+        recIdx.append(i);
+  }
+  for (int i : recIdx) {
+    emit trackPeaksUpdated(i);
+    emitRowChanged(i, {DurationRole, HasAudioRole});
+  }
 }
 
 // ============================================================================
@@ -1016,6 +1117,7 @@ void TrackModel::clearRegion(int index, double startSec, double endSec) {
       if (toIdx > src.samplesSize())
         continue;
 
+      detachSamples(src, index);
       float *sData = src.samplesData();
       if (sData) {
         std::fill(sData + fromIdx, sData + toIdx, 0.0f);
@@ -1679,6 +1781,9 @@ void TrackModel::insertClipSnapshots(int trackIndex,
       c.fadeInLen = m.value("fadeInLen", 0).toLongLong();
       c.fadeOutLen = m.value("fadeOutLen", 0).toLongLong();
       c.gain = m.value("gain", 1.0f).toFloat();
+      // clipSnapshot guarda "muted": sin esto todo undo basado en snapshots
+      // des-silenciaba los clips.
+      c.muted = m.value("muted", false).toBool();
       const QVariantList envList = m.value("envelope").toList();
       for (const QVariant &v : envList) {
         const QVariantMap node = v.toMap();
@@ -2618,7 +2723,9 @@ void TrackModel::readMixSegment(int index, qint64 startFrame, int nFrames,
 
     // Saltar clips que no se solapan con la ventana solicitada
     if (clipEnd <= startFrame) continue;
-    if (c.timelineStart >= endFrame) break; // Los clips están ordenados
+    // No usar break: si algún camino deja clips desordenados, los
+    // posteriores se dejarían de oír (export usa otra ruta y sí los incluye).
+    if (c.timelineStart >= endFrame) continue;
 
     const auto &src = t.sources[c.sourceIdx];
     const qint64 srcTotalFrames = src.channels > 0 ? (src.samplesSize() / src.channels) : 0;
@@ -2831,6 +2938,23 @@ std::shared_ptr<AudioMipmap> TrackModel::clipMipmap(int trackIndex,
   return t.sources[c.sourceIdx].mipmap;
 }
 
+bool TrackModel::clipTiming(int trackIndex, int clipIndex, double &startSec,
+                            double &sourceOffsetSec, double &lengthSec) const {
+  QMutexLocker lock(&m_bufMutex);
+  if (!isValidIndex(trackIndex))
+    return false;
+  const Track &t = m_tracks[trackIndex];
+  if (clipIndex < 0 || clipIndex >= t.clips.size())
+    return false;
+  const Clip &c = t.clips[clipIndex];
+  const double sr =
+      t.sources.isEmpty() ? 48000.0 : double(t.sources.first().sampleRate);
+  startSec = double(c.timelineStart) / sr;
+  sourceOffsetSec = double(c.sourceOffset) / sr;
+  lengthSec = double(c.length) / sr;
+  return true;
+}
+
 void TrackModel::appendPeak(int index, float /*peak*/) {
   // Legacy: los peaks ahora los gestiona writeSamplesAt incrementalmente.
   // Mantenido para no romper llamadas existentes en el engine.
@@ -2902,10 +3026,10 @@ void TrackModel::clearPeaks(int index) {
 // ============================================================================
 void TrackModel::updateTrackLevel(int index, float leftLevel,
                                   float rightLevel) {
-  if (!isValidIndex(index))
-    return;
   {
     QMutexLocker lock(&m_bufMutex);
+    if (!isValidIndex(index))
+      return;
     m_tracks[index].levelLeft = leftLevel;
     m_tracks[index].levelRight = rightLevel;
   }
@@ -2916,20 +3040,21 @@ void TrackModel::updateTrackLevel(int index, float leftLevel,
 }
 
 float TrackModel::getTrackLevelLeft(int index) const {
+  QMutexLocker lock(&m_bufMutex);
   if (!isValidIndex(index))
     return 0.0f;
-  QMutexLocker lock(&m_bufMutex);
   return m_tracks[index].levelLeft;
 }
 
 float TrackModel::getTrackLevelRight(int index) const {
+  QMutexLocker lock(&m_bufMutex);
   if (!isValidIndex(index))
     return 0.0f;
-  QMutexLocker lock(&m_bufMutex);
   return m_tracks[index].levelRight;
 }
 
 float TrackModel::getTrackPan(int index) const {
+  QMutexLocker lock(&m_bufMutex);
   if (!isValidIndex(index))
     return 0.0f;
   return m_tracks[index].pan;
@@ -3107,11 +3232,17 @@ QVariantMap TrackModel::getSourceSamples(int trackIndex, int sourceIdx) const {
 
 void TrackModel::reset() {
   beginResetModel();
+  QVector<TrackFxChain *> oldChains;
   {
     QMutexLocker lock(&m_bufMutex);
+    for (const auto &t : m_tracks)
+      if (t.fxChain)
+        oldChains.append(t.fxChain);
     m_tracks.clear();
   }
   endResetModel();
+  for (TrackFxChain *fc : oldChains)
+    fc->deleteLater();
   emit countChanged();
   emit armedChanged();
 }
@@ -3131,10 +3262,17 @@ int TrackModel::addTrackFromSnapshot(const QVariantMap &meta) {
   t.solo = meta.value("solo", false).toBool();
   t.armed = false; // no conservamos armed entre sesiones
   t.fxChain = new TrackFxChain(this);
-  m_tracks.append(t);
+  // Sin esta conexión el DeNoiser nunca arrancaba en proyectos cargados.
+  connectFxChain(t.fxChain);
+  int newIndex;
+  {
+    QMutexLocker lock(&m_bufMutex);
+    m_tracks.append(t);
+    newIndex = m_tracks.size() - 1;
+  }
   endInsertRows();
   emit countChanged();
-  return m_tracks.size() - 1;
+  return newIndex;
 }
 
 int TrackModel::addSourceToTrack(int trackIndex, const QVector<float> &samples,
@@ -3215,17 +3353,20 @@ int TrackModel::addSourceToTrack(int trackIndex, QVector<float> &&samples,
   return idx;
 }
 
-void TrackModel::addClipRaw(int trackIndex, int sourceIdx, qint64 timelineStart,
+int TrackModel::addClipRaw(int trackIndex, int sourceIdx, qint64 timelineStart,
                             qint64 sourceOffset, qint64 length,
                             qint64 fadeInLen, qint64 fadeOutLen, float gain,
                             const QVariantList &envelope) {
-  if (!isValidIndex(trackIndex) || length <= 0)
-    return;
+  if (length <= 0)
+    return -1;
+  int insertedAt = -1;
   {
     QMutexLocker lock(&m_bufMutex);
+    if (!isValidIndex(trackIndex))
+      return -1;
     Track &t = m_tracks[trackIndex];
     if (sourceIdx < 0 || sourceIdx >= t.sources.size())
-      return;
+      return -1;
     Clip c;
     c.sourceIdx = sourceIdx;
     c.timelineStart = timelineStart;
@@ -3239,11 +3380,18 @@ void TrackModel::addClipRaw(int trackIndex, int sourceIdx, qint64 timelineStart,
       const QVariantMap node = v.toMap();
       c.envelope.append(QPointF(node["x"].toDouble(), node["y"].toDouble()));
     }
-    t.clips.append(c);
+    // Insertar en orden (tras los clips con el mismo inicio).
+    auto pos = std::upper_bound(t.clips.begin(), t.clips.end(), c.timelineStart,
+                                [](qint64 v, const Clip &o) { return v < o.timelineStart; });
+    insertedAt = int(pos - t.clips.begin());
+    t.clips.insert(insertedAt, c);
+    if (t.recordingClipIdx >= insertedAt)
+      ++t.recordingClipIdx;
     invalidateFlatCache(t);
   }
   emit clipsChanged(trackIndex);
   emitRowChanged(trackIndex, {DurationRole, HasAudioRole});
+  return insertedAt;
 }
 
 double TrackModel::findNearestClipEdge(double timeSec,
@@ -3368,7 +3516,12 @@ int TrackModel::mergeClips(int trackIndex, const QVariantList &clipIndices) {
       // Aplicar fades y gain (igual que rebuildFlatCache)
       const float cg = c.gain;
       const qint64 fin = std::min<qint64>(c.fadeInLen, copyN);
-      const qint64 fout = std::min<qint64>(c.fadeOutLen, copyN);
+      // fin + fout <= copyN: si se solapan, ambos bucles sumarían sobre las
+      // mismas muestras (hasta +6 dB) y el export sonaría distinto que el
+      // playback (readMixSegment usa else-if).
+      const qint64 fout = std::min<qint64>(c.fadeOutLen, copyN - fin);
+      // Rampa de fade-out con su longitud completa (como readMixSegment).
+      const qint64 foutRamp = std::max<qint64>(1, std::min<qint64>(c.fadeOutLen, copyN));
       for (qint64 i = 0; i < fin; ++i) {
         const float g = float(i + 1) / float(fin) * cg;
         for (int k = 0; k < ch; ++k)
@@ -3381,7 +3534,7 @@ int TrackModel::mergeClips(int trackIndex, const QVariantList &clipIndices) {
         }
       }
       for (qint64 i = 0; i < fout; ++i) {
-        const float g = float(fout - i) / float(fout) * cg;
+        const float g = float(fout - i) / float(foutRamp) * cg;
         const qint64 f = copyN - fout + i;
         for (int k = 0; k < ch; ++k)
           dst[f * ch + k] *= g;
@@ -3740,6 +3893,7 @@ float TrackModel::bakeClipGain(int trackIndex, int clipIndex,
     const qint64 from = c.sourceOffset;
     const qint64 to = std::min<qint64>(srcFrames, c.sourceOffset + c.length);
 
+    detachSamples(src, trackIndex);
     float *sData = src.samplesData();
     if (!sData)
       return 1.0f;
@@ -3861,6 +4015,7 @@ float TrackModel::bakeGainIntoSamples(int trackIndex) {
 
     // Multiplicar samples de todos los sources por oldGain.
     for (auto &src : t.sources) {
+      detachSamples(src, trackIndex);
       float *sData = src.samplesData();
       const qint64 nSamples = src.samplesSize();
       if (sData) {
@@ -4005,7 +4160,20 @@ int TrackModel::truncateSilence(int trackIndex, float thresholdDb,
       } else if (c.timelineStart < cutStart && clipEnd > cutEnd) {
         // Clip cubre toda la región: acortar por el medio
         // Split: parte izquierda + parte derecha
-        Clip right;
+        // Copia de c: conserva gain, muted y envolvente (antes se perdían).
+        Clip right = c;
+        {
+          // Envolvente: x = segundos desde el inicio del clip; re-basar
+          // igual que splitClipsAtLocked.
+          const int esr = (c.sourceIdx >= 0 && c.sourceIdx < t.sources.size())
+                              ? t.sources[c.sourceIdx].sampleRate
+                              : 48000;
+          const double cutSec = double(cutEnd - c.timelineStart) / esr;
+          right.envelope.clear();
+          for (const auto &node : c.envelope)
+            if (node.x() >= cutSec)
+              right.envelope.append(QPointF(node.x() - cutSec, node.y()));
+        }
         right.sourceIdx = c.sourceIdx;
         right.timelineStart = cutStart; // se ajustará abajo
         right.sourceOffset = c.sourceOffset + (cutEnd - c.timelineStart);
@@ -5177,11 +5345,9 @@ void TrackModel::checkRNNoiseProcessing(int trackIndex) {
     // finish. But we invalidate flat cache so it falls back to dry immediately,
     // and we free processedSamples cache to reclaim memory.
     for (auto &src : t.sources) {
-      if (src.processedSamples) {
-        src.processedSamples->clear();
-        src.processedSamples->squeeze();
-        src.processedSamples.reset();
-      }
+      // reset() sin clear(): el vector puede estar compartido con copias
+      // (undo/portapapeles) y vaciarlo les borraría su caché.
+      src.processedSamples.reset();
     }
     invalidateFlatCache(t);
     return;
@@ -5333,6 +5499,7 @@ int TrackModel::deClickSelection(int trackIndex, double startSec, double endSec,
       int minW = 2;
       int margin = 2;
 
+      detachSamples(src, trackIndex);
       float *x = src.samplesData();
       if (!x) continue;
 

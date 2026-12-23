@@ -9,6 +9,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QNetworkRequest>
+#include <QRegularExpression>
 #include <QStandardPaths>
 #include <QSysInfo>
 #include <QTimer>
@@ -296,9 +297,24 @@ void UpdateManager::downloadAndInstall()
 
 void UpdateManager::startPackageDownload(const QString &url, const QString &fileName)
 {
+    // Directorio privado con nombre aleatorio (QTemporaryDir lo crea 0700 y
+    // falla si ya existe): evita que otro usuario local pre-cree el directorio
+    // en /tmp y sustituya el paquete antes de instalarlo con pkexec.
     const QString baseTmp = QStandardPaths::writableLocation(QStandardPaths::TempLocation);
-    const QString dirPath = baseTmp + QStringLiteral("/kuteditor-update-") + m_latestVersion;
-    QDir().mkpath(dirPath);
+    m_updateDir = std::make_unique<QTemporaryDir>(baseTmp + QStringLiteral("/kuteditor-update-XXXXXX"));
+    if (!m_updateDir->isValid()) {
+        m_downloading = false;
+        m_errorMessage = tr("No se pudo crear el directorio temporal: %1").arg(m_updateDir->errorString());
+        m_updateDir.reset();
+        emit stateChanged();
+        return;
+    }
+#ifdef Q_OS_WIN
+    // En Windows el instalador / script .bat se ejecuta tras cerrar la app:
+    // no borrar el directorio al destruir el QTemporaryDir.
+    m_updateDir->setAutoRemove(false);
+#endif
+    const QString dirPath = m_updateDir->path();
 
     const QString localPath = dirPath + QLatin1Char('/') + QFileInfo(fileName).fileName();
     if (m_downloadFile) {
@@ -307,8 +323,9 @@ void UpdateManager::startPackageDownload(const QString &url, const QString &file
         m_downloadFile = nullptr;
     }
 
+    m_downloadWriteFailed = false;
     m_downloadFile = new QFile(localPath, this);
-    if (!m_downloadFile->open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+    if (!m_downloadFile->open(QIODevice::WriteOnly | QIODevice::NewOnly)) {
         m_downloading = false;
         m_errorMessage = tr("No se pudo crear el archivo temporal: %1").arg(localPath);
         m_downloadFile->deleteLater();
@@ -328,8 +345,15 @@ void UpdateManager::startPackageDownload(const QString &url, const QString &file
     m_activeReply = reply;
 
     connect(reply, &QNetworkReply::readyRead, this, [this, reply]() {
-        if (m_downloadFile && m_downloadFile->isOpen())
-            m_downloadFile->write(reply->readAll());
+        if (m_downloadFile && m_downloadFile->isOpen()) {
+            const QByteArray chunk = reply->readAll();
+            if (m_downloadFile->write(chunk) != chunk.size()) {
+                // Disco lleno / error de E/S: abortar en vez de instalar un paquete truncado.
+                m_downloadWriteFailed = true;
+                m_downloadFile->close();
+                reply->abort();
+            }
+        }
     });
 
     connect(reply, &QNetworkReply::downloadProgress, this, [this](qint64 received, qint64 total) {
@@ -340,15 +364,21 @@ void UpdateManager::startPackageDownload(const QString &url, const QString &file
     });
 
     connect(reply, &QNetworkReply::finished, this, [this, reply, localPath]() {
-        const bool aborted = (reply->error() == QNetworkReply::OperationCanceledError);
-        const bool hasErr = (reply->error() != QNetworkReply::NoError);
-        const QString errStr = reply->errorString();
+        const bool writeFailed = m_downloadWriteFailed;
+        const bool aborted = !writeFailed && (reply->error() == QNetworkReply::OperationCanceledError);
+        bool hasErr = writeFailed || (reply->error() != QNetworkReply::NoError);
+        QString errStr = reply->errorString();
 
         if (m_downloadFile) {
             if (m_downloadFile->isOpen()) {
-                m_downloadFile->write(reply->readAll());
-                m_downloadFile->flush();
+                const QByteArray rest = reply->readAll();
+                if (m_downloadFile->write(rest) != rest.size() || !m_downloadFile->flush()) {
+                    hasErr = true;
+                    errStr = m_downloadFile->errorString();
+                }
                 m_downloadFile->close();
+            } else if (writeFailed) {
+                errStr = m_downloadFile->errorString();
             }
             m_downloadFile->deleteLater();
             m_downloadFile = nullptr;
@@ -374,7 +404,16 @@ void UpdateManager::startPackageDownload(const QString &url, const QString &file
             return;
         }
 
-        if (!m_expectedSha256.isEmpty() && !verifySha256(localPath, m_expectedSha256)) {
+        // Fail-closed: sin hash publicado (o sin entrada exacta para este
+        // archivo) no se instala nada.
+        if (m_expectedSha256.isEmpty()) {
+            QFile::remove(localPath);
+            m_errorMessage = tr("No se pudo verificar el paquete descargado (no hay suma SHA-256 publicada). Descarga abortada por seguridad.");
+            m_statusMessage.clear();
+            emit stateChanged();
+            return;
+        }
+        if (!verifySha256(localPath, m_expectedSha256)) {
             QFile::remove(localPath);
             m_errorMessage = tr("La verificación SHA-256 del paquete descargado falló. Descarga abortada por seguridad.");
             m_statusMessage.clear();
@@ -410,12 +449,21 @@ QString UpdateManager::detectExpectedSha256(const QByteArray &sumsData, const QS
     const QString target = QFileInfo(fileName).fileName();
     const QStringList lines = QString::fromUtf8(sumsData).split(QLatin1Char('\n'), Qt::SkipEmptyParts);
     for (const QString &line : lines) {
-        const QString trimmed = line.trimmed();
-        if (trimmed.contains(target)) {
-            const QString hash = trimmed.section(QLatin1Char(' '), 0, 0).trimmed().toLower();
-            if (hash.size() == 64)
-                return hash;
-        }
+        // Formato sha256sum: "<hash>  <archivo>" o "<hash> *<archivo>".
+        // Comparar el nombre exacto (no substring: foo.deb != foo.deb.zsync).
+        const QStringList parts = line.trimmed().split(QRegularExpression(QStringLiteral("\\s+")),
+                                                       Qt::SkipEmptyParts);
+        if (parts.size() < 2)
+            continue;
+        QString name = parts.at(1);
+        if (name.startsWith(QLatin1Char('*')))
+            name.remove(0, 1);
+        if (QFileInfo(name).fileName() != target)
+            continue;
+        const QString hash = parts.at(0).toLower();
+        static const QRegularExpression hexRe(QStringLiteral("^[0-9a-f]{64}$"));
+        if (hexRe.match(hash).hasMatch())
+            return hash;
     }
     return {};
 }

@@ -17,6 +17,7 @@
 #include <QNetworkRequest>
 #include <QSettings>
 #include <QUrlQuery>
+#include <QUrl>
 
 // ─────────────────────────────────────────────────────────────────────
 //  Utils
@@ -29,6 +30,17 @@ static QString cleanBaseUrl(QString u)
         !u.startsWith("https://", Qt::CaseInsensitive))
         u.prepend("https://");
     while (u.endsWith('/')) u.chop(1);
+    // Sin TLS, usuario/contraseña y el token Bearer viajarían en claro:
+    // solo se permite http:// contra localhost (desarrollo).
+    const QUrl qu(u);
+    if (!qu.isValid() || qu.host().isEmpty()) return {};
+    if (qu.scheme().compare(QLatin1String("https"), Qt::CaseInsensitive) != 0) {
+        const QString h = qu.host().toLower();
+        const bool local = (h == QLatin1String("localhost") || h == QLatin1String("127.0.0.1")
+                            || h == QLatin1String("::1"));
+        if (qu.scheme().compare(QLatin1String("http"), Qt::CaseInsensitive) != 0 || !local)
+            return {};
+    }
     return u;
 }
 
@@ -262,6 +274,11 @@ void KutPodClient::saveSession() const
     s.setValue("user",    m_user);
     s.setValue("token",   m_token);
     s.endGroup();
+    s.sync();
+    // El token se guarda en texto plano: al menos restringir el archivo al
+    // usuario (en Windows QSettings usa el registro y esto no aplica).
+    if (QFileInfo(s.fileName()).isFile())
+        QFile::setPermissions(s.fileName(), QFileDevice::ReadOwner | QFileDevice::WriteOwner);
 }
 
 void KutPodClient::loadSession()
@@ -272,6 +289,11 @@ void KutPodClient::loadSession()
     m_user    = s.value("user").toString();
     m_token   = s.value("token").toString();
     s.endGroup();
+    // Sesiones antiguas guardadas con http:// no local: descartar el token.
+    if (!m_baseUrl.isEmpty() && cleanBaseUrl(m_baseUrl).isEmpty()) {
+        m_baseUrl.clear();
+        m_token.clear();
+    }
 }
 
 bool KutPodClient::checkAuthFailure(QNetworkReply *r)

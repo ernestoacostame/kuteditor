@@ -100,4 +100,5 @@ private:
     AudioEngine *m_audioEngine = nullptr;
     ChapterModel *m_chapterModel = nullptr;
     QString m_lastError;
+    bool m_exporting = false;   // guard contra exports anidados (processEvents)
 };

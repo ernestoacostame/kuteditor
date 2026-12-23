@@ -2,6 +2,7 @@
 #include <QObject>
 #include <QVector>
 #include <QFuture>
+#include <atomic>
 
 class RNNoiseWorker : public QObject {
     Q_OBJECT
@@ -20,4 +21,7 @@ signals:
 private:
     bool m_processing = false;
     QFuture<QVector<float>> m_future;
+    // Cancelación atómica: el worker no debe leer m_future (se asigna en el
+    // hilo GUI mientras la tarea ya puede estar corriendo).
+    std::atomic_bool m_cancel{false};
 };

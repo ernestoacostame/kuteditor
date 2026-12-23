@@ -1,4 +1,5 @@
 #pragma once
+#include <atomic>
 
 #include <QObject>
 #include <QFile>
@@ -121,4 +122,7 @@ private:
 
     bool m_ready = false;
     QFuture<void> m_calcFuture;
+    // Pide al cálculo en curso que aborte (antes de recargar / destruir).
+    std::atomic_bool m_cancelCalc{false};
+    void stopCalculation();
 };

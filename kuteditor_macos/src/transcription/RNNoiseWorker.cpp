@@ -52,8 +52,8 @@ static QVector<float> resampleAudio(const QVector<float>& input, int fromRate, i
 RNNoiseWorker::RNNoiseWorker(QObject *parent) : QObject(parent) {}
 
 RNNoiseWorker::~RNNoiseWorker() {
+    m_cancel.store(true, std::memory_order_relaxed);
     if (m_future.isRunning()) {
-        m_future.cancel();
         m_future.waitForFinished();
     }
 }
@@ -61,6 +61,7 @@ RNNoiseWorker::~RNNoiseWorker() {
 void RNNoiseWorker::processOffline(int trackIndex, int sourceIdx, const QVector<float>& inSamples, int sampleRate, int channels) {
     if (m_processing) return;
     m_processing = true;
+    m_cancel.store(false, std::memory_order_relaxed);
     emit processingStarted(trackIndex, sourceIdx);
 
     m_future = QtConcurrent::run([this, trackIndex, sourceIdx, inSamples, sampleRate, channels]() -> QVector<float> {
@@ -90,7 +91,7 @@ void RNNoiseWorker::processOffline(int trackIndex, int sourceIdx, const QVector<
             float frame[FRAME_SIZE];
 
             for (int i = 0; i < nFrames; i += FRAME_SIZE) {
-                if (m_future.isCanceled()) break;
+                if (m_cancel.load(std::memory_order_relaxed)) break;
 
                 int chunk = std::min(FRAME_SIZE, nFrames - i);
                 if (chunk < FRAME_SIZE) {

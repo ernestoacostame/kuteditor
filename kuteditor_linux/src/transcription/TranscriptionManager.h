@@ -12,6 +12,9 @@
 
 #include "WhisperWorker.h"
 
+#include <atomic>
+#include <memory>
+
 class TrackModel;
 
 /**
@@ -56,6 +59,7 @@ class TranscriptionManager : public QObject
 
 public:
     explicit TranscriptionManager(QObject *parent = nullptr);
+    ~TranscriptionManager() override;
 
     void setTrackModel(TrackModel *m) { m_trackModel = m; }
 
@@ -182,7 +186,11 @@ private:
         QVector<TranscriptSegment> segments;
         float progress = 0.0f;
         bool transcribing = false;
+        int jobId = 0;                               // 0 = sin trabajo activo
+        std::shared_ptr<std::atomic_bool> cancel;    // abort_callback de whisper
     };
+    int m_nextJobId = 1;
+    void cancelJob(TrackTranscription &tt);
     QHash<int, TrackTranscription> m_transcriptions;
 
     // Estado de descarga

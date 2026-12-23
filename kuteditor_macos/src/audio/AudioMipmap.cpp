@@ -9,8 +9,18 @@
 
 AudioMipmap::AudioMipmap(QObject *parent) : QObject(parent) {}
 
+void AudioMipmap::stopCalculation() {
+    // Cada load*() lanzaba un cálculo nuevo sin esperar al anterior: dos
+    // workers leyendo m_samples/m_extData sin lock mientras se reasignaban
+    // (use-after-free) y un worker viejo podía pisar m_levels con datos
+    // obsoletos. Abortar el anterior y esperar antes de tocar los datos.
+    m_cancelCalc.store(true, std::memory_order_relaxed);
+    m_calcFuture.waitForFinished();
+    m_cancelCalc.store(false, std::memory_order_relaxed);
+}
+
 AudioMipmap::~AudioMipmap() {
-    m_calcFuture.cancel();
+    m_cancelCalc.store(true, std::memory_order_relaxed);
     m_calcFuture.waitForFinished();
     if (m_mappedData) {
         m_file.unmap(m_mappedData);
@@ -18,6 +28,7 @@ AudioMipmap::~AudioMipmap() {
 }
 
 bool AudioMipmap::loadFile(const QString &path, int channels, int sampleRate) {
+    stopCalculation();
     QMutexLocker lock(&m_mutex);
     if (m_mappedData) {
         m_file.unmap(m_mappedData);
@@ -61,6 +72,7 @@ bool AudioMipmap::loadFile(const QString &path, int channels, int sampleRate) {
 }
 
 bool AudioMipmap::loadFromVector(const QVector<float> &samples, int channels, int sampleRate) {
+    stopCalculation();
     {
         QMutexLocker lock(&m_mutex);
         m_samples = samples;
@@ -77,6 +89,7 @@ bool AudioMipmap::loadFromVector(const QVector<float> &samples, int channels, in
 }
 
 void AudioMipmap::setLiveParams(int channels, int sampleRate) {
+    stopCalculation();
     QMutexLocker lock(&m_mutex);
     m_channels = channels;
     m_sampleRate = sampleRate;
@@ -231,6 +244,8 @@ void AudioMipmap::calculateMipmaps() {
         level.peaks.resize(numBlocks * m_channels);
 
         for (qint64 b = 0; b < numBlocks; ++b) {
+            if ((b & 0x3FFF) == 0 && m_cancelCalc.load(std::memory_order_relaxed))
+                return;   // recarga / destrucción en curso: resultado obsoleto
             for (int ch = 0; ch < m_channels; ++ch) {
                 AudioPeak p;
                 if (l == 0) {
@@ -260,6 +275,8 @@ void AudioMipmap::calculateMipmaps() {
         newLevels.append(std::move(level));
     }
 
+    if (m_cancelCalc.load(std::memory_order_relaxed))
+        return;
     {
         QMutexLocker lock(&m_mutex);
         m_levels = std::move(newLevels);

@@ -9,7 +9,10 @@
 #include <cmath>
 #include <algorithm>
 
-static constexpr int VIEWPORT_MARGIN = 32;
+// Margen de columnas pre-construidas a cada lado de la zona visible: el
+// scroll dentro de este margen no regenera geometría (los vértices están en
+// coordenadas locales y timelineInner.x ya los desplaza).
+static constexpr int VIEWPORT_MARGIN = 512;
 static constexpr int CLIP_TICK_PX = 3;
 
 // ─── Constructor / Destructor ───
@@ -30,15 +33,13 @@ void WaveformItem::setModel(TrackModel *m) {
         connect(m_model, &TrackModel::trackPeaksUpdated, this, [this](int idx){
             if (idx == m_trackIndex) {
                 setSampleRate(m_model->trackSampleRate(m_trackIndex));
-                m_geometryDirty = true;
-                update();
+                markDirty();
             }
         });
     }
     updateMipmapConnection();
     emit modelChanged();
-    m_geometryDirty = true;
-    update();
+    markDirty();
 }
 
 void WaveformItem::setTrackIndex(int i) {
@@ -47,8 +48,7 @@ void WaveformItem::setTrackIndex(int i) {
     if (m_model) setSampleRate(m_model->trackSampleRate(m_trackIndex));
     updateMipmapConnection();
     emit trackIndexChanged();
-    m_geometryDirty = true;
-    update();
+    markDirty();
 }
 
 void WaveformItem::setClipIndex(int i) {
@@ -56,24 +56,21 @@ void WaveformItem::setClipIndex(int i) {
     m_clipIndex = i;
     updateMipmapConnection();
     emit clipIndexChanged();
-    m_geometryDirty = true;
-    update();
+    markDirty();
 }
 
 void WaveformItem::setSampleRate(double sr) {
     if (qAbs(m_sampleRate - sr) < 0.1) return;
     m_sampleRate = sr;
-    m_geometryDirty = true;
     emit sampleRateChanged();
-    update();
+    markDirty();
 }
 
 void WaveformItem::setUnipolar(bool u) {
     if (m_unipolar == u) return;
     m_unipolar = u;
-    m_geometryDirty = true;
     emit unipolarChanged();
-    update();
+    markDirty();
 }
 
 void WaveformItem::setWaveformDesign(int d) {
@@ -84,7 +81,7 @@ void WaveformItem::setWaveformDesign(int d) {
     m_geometryDirty = true;
     emit waveformDesignChanged();
     emit unipolarChanged();
-    update();
+    markDirty();
 }
 
 void WaveformItem::updateMipmapConnection() {
@@ -96,7 +93,7 @@ void WaveformItem::updateMipmapConnection() {
     m_currentMipmap = mipmap;
     if (m_currentMipmap)
         connect(m_currentMipmap.get(), &AudioMipmap::ready, this,
-                [this]() { m_geometryDirty = true; update(); },
+                [this]() { markDirty(); },
                 Qt::QueuedConnection);
     m_geometryDirty = true;
 }
@@ -105,136 +102,156 @@ void WaveformItem::setTimelineScrollX(double x) {
     if (qFuzzyCompare(x, m_timelineScrollX)) return;
     m_timelineScrollX = x;
     emit viewportChanged();
-    m_geometryDirty = true;
-    update();
+    // No afecta a la geometría (updatePaintNode no lo usa): sin rebuild.
 }
 
 void WaveformItem::setTimelineZoom(double z) {
     if (qFuzzyCompare(z, m_timelineZoom)) return;
     m_timelineZoom = z;
     emit viewportChanged();
-    m_geometryDirty = true;
-    update();
+    // No afecta a la geometría (updatePaintNode no lo usa): sin rebuild.
 }
 
 void WaveformItem::setSecPerPixel(double s) {
     if (qFuzzyCompare(s, m_secPerPixel)) return;
     m_secPerPixel = s;
     emit secPerPixelChanged();
-    m_geometryDirty = true;
-    update();
+    markDirty();
 }
 
 void WaveformItem::setClipTimelineStart(double s) {
     if (qFuzzyCompare(s, m_clipTimelineStart)) return;
     m_clipTimelineStart = s;
     emit viewportChanged();
-    m_geometryDirty = true;
-    update();
+    markDirty();
 }
 
 void WaveformItem::setClipSourceOffset(double o) {
     if (qFuzzyCompare(o, m_clipSourceOffset)) return;
     m_clipSourceOffset = o;
     emit viewportChanged();
-    m_geometryDirty = true;
-    update();
+    markDirty();
 }
 
 void WaveformItem::setClipLength(double l) {
     if (qFuzzyCompare(l, m_clipLength)) return;
     m_clipLength = l;
     emit viewportChanged();
-    m_geometryDirty = true;
-    update();
+    markDirty();
 }
 
 void WaveformItem::setVisibleStartPx(double v) {
     if (qFuzzyCompare(v, m_visibleStartPx)) return;
     m_visibleStartPx = v;
     emit viewportChanged();
-    m_geometryDirty = true;
-    update();
+    // Solo reconstruir si aparecen columnas aún no construidas (o el clip
+    // acaba de quedar oculto y hay que soltar el nodo).
+    if (viewportNeedsRebuild()) markDirty();
 }
 
 void WaveformItem::setVisibleEndPx(double v) {
     if (qFuzzyCompare(v, m_visibleEndPx)) return;
     m_visibleEndPx = v;
     emit viewportChanged();
-    m_geometryDirty = true;
-    update();
+    // Solo reconstruir si aparecen columnas aún no construidas (o el clip
+    // acaba de quedar oculto y hay que soltar el nodo).
+    if (viewportNeedsRebuild()) markDirty();
 }
 
 void WaveformItem::setGain(float g) {
     if (qFuzzyCompare(g, m_gain)) return;
     m_gain = g;
     emit gainChanged();
-    m_geometryDirty = true;
-    update();
+    markDirty();
 }
 
 void WaveformItem::setEnvelope(const QVariantList &env) {
-    m_envelopeList = env;
     // Build envelope cache
-    m_envData.clear();
-    m_envData.reserve(env.size() * 2);
+    QVector<float> newEnv;
+    newEnv.reserve(env.size() * 2);
     for (const auto &v : env) {
         auto m = v.toMap();
-        m_envData.append(m.value("x", 0.0f).toFloat());
-        m_envData.append(m.value("y", 1.0f).toFloat());
+        newEnv.append(m.value("x", 0.0f).toFloat());
+        newEnv.append(m.value("y", 1.0f).toFloat());
     }
+    m_envelopeList = env;
+    if (newEnv == m_envData && m_numEnvNodes == env.size()) return;
+    m_envData = std::move(newEnv);
     m_numEnvNodes = env.size();
     emit envelopeChanged();
-    m_geometryDirty = true;
-    update();
+    markDirty();
 }
 
 void WaveformItem::setLiveMode(bool l) {
     if (m_liveMode == l) return;
     m_liveMode = l;
     emit liveModeChanged();
-    m_geometryDirty = true;
-    update();
+    markDirty();
 }
 
 void WaveformItem::setFillColor(const QColor &c) {
     if (m_fillColor == c) return;
     m_fillColor = c;
     emit colorsChanged();
-    m_geometryDirty = true;
-    update();
+    markDirty();
 }
 
 void WaveformItem::setWarnColor(const QColor &c) {
     if (m_warnColor == c) return;
     m_warnColor = c;
     emit colorsChanged();
-    m_geometryDirty = true;
-    update();
+    markDirty();
 }
 
 void WaveformItem::setClipColor(const QColor &c) {
     if (m_clipColor == c) return;
     m_clipColor = c;
     emit colorsChanged();
-    m_geometryDirty = true;
-    update();
+    markDirty();
 }
 
 void WaveformItem::setRmsColor(const QColor &c) {
     if (m_rmsColor == c) return;
     m_rmsColor = c;
     emit colorsChanged();
-    m_geometryDirty = true;
-    update();
+    markDirty();
 }
 
 void WaveformItem::setShowRms(bool v) {
     if (m_showRms == v) return;
     m_showRms = v;
     emit colorsChanged();
+    markDirty();
+}
+
+void WaveformItem::markDirty() {
     m_geometryDirty = true;
+    polish();
     update();
+}
+
+void WaveformItem::refreshClipCache() {
+    updateMipmapConnection();
+    m_cValid = m_model && m_model->clipTiming(m_trackIndex, m_clipIndex,
+                                              m_cStart, m_cOffset, m_cLen);
+}
+
+void WaveformItem::updatePolish() {
+    // Hilo GUI, justo antes de sincronizar con el render thread.
+    refreshClipCache();
+}
+
+void WaveformItem::visibleCore(int &s, int &e) const {
+    const int W = int(std::ceil(width()));
+    s = std::clamp(int(std::floor(m_visibleStartPx)), 0, std::max(0, W));
+    e = std::clamp(int(std::ceil(m_visibleEndPx)), 0, std::max(0, W));
+}
+
+bool WaveformItem::viewportNeedsRebuild() const {
+    int s, e;
+    visibleCore(s, e);
+    if (e <= s) return m_builtEnd > m_builtStart;   // recién oculto: soltar nodo
+    return s < m_builtStart || e > m_builtEnd;      // columnas nuevas sin construir
 }
 
 // ─── geometryChange ───
@@ -242,8 +259,7 @@ void WaveformItem::setShowRms(bool v) {
 void WaveformItem::geometryChange(const QRectF &newGeo, const QRectF &oldGeo) {
     QQuickItem::geometryChange(newGeo, oldGeo);
     if (newGeo.size() != oldGeo.size()) {
-        m_geometryDirty = true;
-        update();
+        markDirty();
     }
 }
 
@@ -321,31 +337,41 @@ QSGNode *WaveformItem::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *) 
     double clipSourceOffset = m_clipSourceOffset;
     double clipLength = m_clipLength;
 
-    if (m_model) {
-        QVariantMap snap = m_model->clipSnapshot(m_trackIndex, m_clipIndex);
-        if (!snap.isEmpty()) {
-            clipStartSec = snap.value("startSec").toDouble();
-            clipSourceOffset = snap.value("sourceOffsetSec").toDouble();
-            clipLength = snap.value("lengthSec").toDouble();
-        }
+    // Valores cacheados en updatePolish (hilo GUI): no se bloquea el mutex
+    // de TrackModel desde el hilo de render.
+    if (m_cValid) {
+        clipStartSec = m_cStart;
+        clipSourceOffset = m_cOffset;
+        clipLength = m_cLen;
     }
 
     if (W <= 0 || H <= 0 || clipLength <= 0 || !m_model) {
+        m_builtStart = 0; m_builtEnd = -1;
         delete oldNode;
         return nullptr;
     }
 
     // Get mipmap
-    auto mipmap = m_model->clipMipmap(m_trackIndex, m_clipIndex);
+    auto mipmap = m_currentMipmap;
     bool hasMipmap = mipmap && mipmap->isReady();
 
-    // Viewport culling
-    int renderStart = qMax(0, int(std::floor(m_visibleStartPx)) - VIEWPORT_MARGIN);
-    int renderEnd   = qMin(int(std::ceil(W)), int(std::ceil(m_visibleEndPx)) + VIEWPORT_MARGIN);
-    if (renderEnd <= renderStart) {
+    // Viewport culling: zona visible + margen a cada lado.
+    int visS, visE;
+    visibleCore(visS, visE);
+    if (visE <= visS) {
+        m_builtStart = 0; m_builtEnd = -1;
         delete oldNode;
         return nullptr;
     }
+    int renderStart = qMax(0, visS - VIEWPORT_MARGIN);
+    int renderEnd   = qMin(int(std::ceil(W)), visE + VIEWPORT_MARGIN);
+    if (renderEnd <= renderStart) {
+        m_builtStart = 0; m_builtEnd = -1;
+        delete oldNode;
+        return nullptr;
+    }
+    m_builtStart = renderStart;
+    m_builtEnd = renderEnd;
 
     const int cols = renderEnd - renderStart;
     const int vtxCount = (cols + 1) * 2;
@@ -391,9 +417,13 @@ QSGNode *WaveformItem::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *) 
     const double clipEndT = clipSourceOffset + clipLength;
 
     // Prepare lists for batching
-    QVector<qint64> starts(cols + 1);
-    QVector<qint64> ends(cols + 1);
-    QVector<AudioPeak> batchPeaks(cols + 1, AudioPeak{0.0f, 0.0f});
+    m_starts.resize(cols + 1);
+    m_ends.resize(cols + 1);
+    m_peaks.resize(cols + 1);
+    std::fill(m_peaks.begin(), m_peaks.end(), AudioPeak{0.0f, 0.0f});
+    QVector<qint64> &starts = m_starts;
+    QVector<qint64> &ends = m_ends;
+    QVector<AudioPeak> &batchPeaks = m_peaks;
 
     for (int i = 0; i <= cols; ++i) {
         const int colX = renderStart + i;
@@ -474,7 +504,7 @@ QSGNode *WaveformItem::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *) 
 
         float g = m_gain;
         if (m_numEnvNodes > 0) {
-            g *= envLookup.gainAt(float(t0 - m_clipSourceOffset));
+            g *= envLookup.gainAt(float(t0 - clipSourceOffset));
         }
 
         float maxA = std::clamp(peak.max * g, -1.0f, 1.0f);
@@ -603,8 +633,10 @@ QSGNode *WaveformItem::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *) 
 
         rmsNode->markDirty(QSGNode::DirtyGeometry);
     } else {
-        while (peakNode->childCount() > 0) {
-            peakNode->removeChildNode(peakNode->childAtIndex(0));
+        // removeChildNode() no borra el nodo: liberarlo explícitamente.
+        while (QSGNode *c = peakNode->firstChild()) {
+            peakNode->removeChildNode(c);
+            delete c;
         }
     }
 

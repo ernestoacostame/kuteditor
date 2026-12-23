@@ -5,6 +5,8 @@
 #include <QVector>
 #include <QString>
 #include <QVariantList>
+#include <atomic>
+#include <memory>
 
 /**
  * Segmento de transcripción con timestamps.
@@ -48,6 +50,10 @@ public:
 
     void run() override;
 
+    /// Flag de cancelación compartido con TranscriptionManager. whisper.cpp
+    /// lo consulta vía abort_callback y aborta la inferencia en curso.
+    void setCancelFlag(std::shared_ptr<std::atomic_bool> flag) { m_cancel = std::move(flag); }
+
 signals:
     /// Emitida al completar la transcripción con éxito.
     void finished(int trackIndex, QVector<TranscriptSegment> segments);
@@ -64,4 +70,5 @@ private:
     int m_trackIndex;
     QString m_language;
     bool m_useGpu;
+    std::shared_ptr<std::atomic_bool> m_cancel;
 };

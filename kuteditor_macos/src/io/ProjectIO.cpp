@@ -5,6 +5,7 @@
 #include "transcription/TranscriptionManager.h"
 
 #include <QFile>
+#include <QSaveFile>
 #include <QFileInfo>
 #include <QDir>
 #include <QJsonDocument>
@@ -138,7 +139,15 @@ bool ProjectIO::writeWavFloat32(const QString &path,
                                 const float *data, qint64 frames,
                                 int sampleRate, int channels)
 {
-    QFile f(path);
+    // WAV (RIFF) usa tamaños de 32 bits: rechazar en vez de truncar en silencio.
+    const quint64 dataBytes = quint64(frames) * quint64(channels) * 4ull;
+    if (dataBytes > 0xFFFFFFFFull - 44) {
+        qWarning() << "[ProjectIO] WAV > 4 GB no soportado:" << path;
+        return false;
+    }
+
+    // Escritura atómica: si falla (disco lleno, crash) no se pisa el WAV previo.
+    QSaveFile f(path);
     if (!f.open(QIODevice::WriteOnly)) return false;
 
     QDataStream ds(&f);
@@ -148,7 +157,7 @@ bool ProjectIO::writeWavFloat32(const QString &path,
     const quint16 bitsPerSample = 32;
     const quint32 byteRate = sampleRate * channels * 4;
     const quint16 blockAlign = channels * 4;
-    const quint32 dataSize = quint32(frames * channels * 4);
+    const quint32 dataSize = quint32(dataBytes);
     const quint32 fmtChunkSize = 16;
     const quint32 riffSize = 4 + (8 + fmtChunkSize) + (8 + dataSize);
 
@@ -165,8 +174,12 @@ bool ProjectIO::writeWavFloat32(const QString &path,
     ds << bitsPerSample;
     f.write("data", 4);
     ds << dataSize;
-    f.write(reinterpret_cast<const char*>(data), dataSize);
-    return true;
+    if (ds.status() != QDataStream::Ok
+        || f.write(reinterpret_cast<const char*>(data), qint64(dataSize)) != qint64(dataSize)) {
+        f.cancelWriting();
+        return false;
+    }
+    return f.commit();
 }
 
 bool ProjectIO::readWavFloat32(const QString &path,
@@ -638,7 +651,7 @@ bool ProjectIO::applyProjectJson(const QByteArray &json, const QString &extractD
                 }
             }
 
-            m_trackModel->addClipRaw(trackIdx,
+            const int cIdx = m_trackModel->addClipRaw(trackIdx,
                 srcIdx,
                 qint64(co.value("timelineStart").toDouble()),
                 qint64(co.value("sourceOffset").toDouble()),
@@ -648,8 +661,8 @@ bool ProjectIO::applyProjectJson(const QByteArray &json, const QString &extractD
                 float(co.value("gain").toDouble(1.0)),
                 envList);
             // Restaurar mute por clip
+            // (addClipRaw inserta ordenado y devuelve el índice real)
             if (co.value("muted").toBool(false)) {
-                const int cIdx = m_trackModel->clipsOf(trackIdx).size() - 1;
                 if (cIdx >= 0)
                     m_trackModel->setClipMuted(trackIdx, cIdx, true);
             }
@@ -695,17 +708,32 @@ bool ProjectIO::save(const QString &path)
         return false;
     }
 
-    QFile f(outPath);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+    // QSaveFile: se escribe a un temporal y solo se reemplaza el .kutproj
+    // existente en commit(). Un crash / disco lleno a mitad no destruye el
+    // proyecto anterior.
+    QSaveFile f(outPath);
+    if (!f.open(QIODevice::WriteOnly)) {
         m_lastError = tr("Fallo al abrir el archivo de guardado");
         return false;
     }
 
+    // Escritura comprobada: cualquier write corto marca error y aborta.
+    auto put = [&](const char *data, qint64 size) -> bool {
+        if (size <= 0) return true;
+        return f.write(data, size) == size;
+    };
+    auto putBa = [&](const QByteArray &ba) -> bool { return put(ba.constData(), ba.size()); };
+    auto failWrite = [&]() -> bool {
+        m_lastError = tr("Error al escribir el proyecto: %1").arg(f.errorString());
+        f.cancelWriting();
+        return false;
+    };
+
     auto writeTarEntry = [&](const QString &name, const char *data, qint64 size) -> bool {
-        f.write(buildTarHeader(name, quint64(size)));
-        f.write(data, size);
+        if (!putBa(buildTarHeader(name, quint64(size)))) return false;
+        if (!put(data, size)) return false;
         const int pad = (TAR_BLOCK - (size % TAR_BLOCK)) % TAR_BLOCK;
-        if (pad > 0) f.write(QByteArray(pad, '\0'));
+        if (pad > 0 && !putBa(QByteArray(pad, '\0'))) return false;
         return true;
     };
 
@@ -734,8 +762,8 @@ bool ProjectIO::save(const QString &path)
 
     const QByteArray projectJson = buildProjectJson();
     if (!writeTarEntry("project.json", projectJson.constData(), projectJson.size())) {
+        failWrite();
         m_lastError = tr("Fallo al escribir project.json en el proyecto");
-        f.close();
         return false;
     }
 
@@ -750,12 +778,20 @@ bool ProjectIO::save(const QString &path)
             if (!srcData || totalFloats <= 0 || ch <= 0) continue;
 
             const qint64 frames = totalFloats / ch;
-            const quint32 dataSize = quint32(frames * ch * 4);
+            // WAV usa tamaños de 32 bits: una fuente > 4 GB (~3.1 h estéreo
+            // float a 48 kHz) se truncaría en silencio. Mejor fallar.
+            const quint64 dataBytes = quint64(frames) * quint64(ch) * 4ull;
+            if (dataBytes > 0xFFFFFFFFull - 44) {
+                f.cancelWriting();
+                m_lastError = tr("Fuente de audio > 4 GB (pista %1): no soportado en WAV").arg(i + 1);
+                return false;
+            }
+            const quint32 dataSize = quint32(dataBytes);
             const quint32 wavSize = 44 + dataSize;
             const QString nameInTar = QString("sources/track%1_src%2.wav").arg(i).arg(s);
 
             // Escribir cabecera tar
-            f.write(buildTarHeader(nameInTar, quint64(wavSize)));
+            if (!putBa(buildTarHeader(nameInTar, quint64(wavSize)))) return failWrite();
 
             // Escribir WAV header a un buffer temporal en memoria (44 bytes)
             QByteArray wavHeader;
@@ -783,14 +819,14 @@ bool ProjectIO::save(const QString &path)
             ds.writeRawData("data", 4);
             ds << dataSize;
 
-            f.write(wavHeader);
+            if (!putBa(wavHeader)) return failWrite();
 
             // Escribir datos float directamente desde mmap o heap
-            f.write(reinterpret_cast<const char*>(srcData), dataSize);
+            if (!put(reinterpret_cast<const char*>(srcData), qint64(dataSize))) return failWrite();
 
             // Padding del tar
             const int pad = (TAR_BLOCK - (wavSize % TAR_BLOCK)) % TAR_BLOCK;
-            if (pad > 0) f.write(QByteArray(pad, '\0'));
+            if (pad > 0 && !putBa(QByteArray(pad, '\0'))) return failWrite();
 
             filesSavedCount++;
         }
@@ -798,15 +834,20 @@ bool ProjectIO::save(const QString &path)
 
     if (!coverNameInTar.isEmpty() && !coverBytes.isEmpty()) {
         if (!writeTarEntry(coverNameInTar, coverBytes.constData(), coverBytes.size())) {
+            failWrite();
             m_lastError = tr("Fallo al escribir portada");
-            f.close();
             return false;
         }
     }
 
     // Tar acaba con 2 bloques de ceros
-    f.write(QByteArray(TAR_BLOCK * 2, '\0'));
-    f.close();
+    if (!putBa(QByteArray(TAR_BLOCK * 2, '\0'))) return failWrite();
+    // Solo tras un commit correcto se reemplaza el archivo y se descarta
+    // la copia de recuperación.
+    if (!f.commit()) {
+        m_lastError = tr("Error al guardar el proyecto: %1").arg(f.errorString());
+        return false;
+    }
 
     setCurrentPath(outPath);
     setDirty(false);
@@ -995,11 +1036,14 @@ void ProjectIO::saveRecoveryBackup()
     }
 
     QString jsonPath = recDir + "/project_recovery.json";
-    QFile f(jsonPath);
+    QSaveFile f(jsonPath);
     if (f.open(QIODevice::WriteOnly)) {
         QByteArray jsonBytes = buildProjectJsonForRecovery();
-        f.write(jsonBytes);
-        f.close();
+        if (f.write(jsonBytes) != jsonBytes.size() || !f.commit()) {
+            qWarning() << "[ProjectIO] Failed to write project_recovery.json to" << jsonPath
+                       << f.errorString();
+            return;
+        }
         qDebug() << "[ProjectIO] project_recovery.json written successfully. Size:" << jsonBytes.size();
         emit hasRecoveryChanged();
     } else {
@@ -1105,14 +1149,20 @@ bool ProjectIO::updateProjectPathAndTitle(const QString &oldProjPath, const QStr
 
     if (isTar) {
         // Actualizar project.json en el TAR mediante copia streaming (bloques de 64KB)
-        const QString tempPath = newProjPath + ".tmp_rename";
+        // QSaveFile: escribe a un temporal y reemplaza atómicamente en commit()
+        // (antes: remove + rename, con ventana en la que no existía el proyecto).
         QFile inFile(newProjPath);
-        QFile outFile(tempPath);
-        if (!inFile.open(QIODevice::ReadOnly) || !outFile.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        QSaveFile outFile(newProjPath);
+        if (!inFile.open(QIODevice::ReadOnly) || !outFile.open(QIODevice::WriteOnly)) {
             return false;
         }
 
         bool success = true;
+        auto putOut = [&](const char *d, qint64 n) {
+            if (n > 0 && outFile.write(d, n) != n) success = false;
+            return success;
+        };
+        auto putOutBa = [&](const QByteArray &ba) { return putOut(ba.constData(), ba.size()); };
         while (!inFile.atEnd()) {
             QByteArray blk = inFile.read(TAR_BLOCK);
             if (blk.size() < TAR_BLOCK) break;
@@ -1120,7 +1170,7 @@ bool ProjectIO::updateProjectPathAndTitle(const QString &oldProjPath, const QStr
             bool allZero = true;
             for (char c : blk) { if (c != 0) { allZero = false; break; } }
             if (allZero) {
-                outFile.write(QByteArray(TAR_BLOCK * 2, '\0'));
+                putOutBa(QByteArray(TAR_BLOCK * 2, '\0'));
                 break;
             }
 
@@ -1145,39 +1195,38 @@ bool ProjectIO::updateProjectPathAndTitle(const QString &oldProjPath, const QStr
                     data = QJsonDocument(root).toJson(QJsonDocument::Indented);
                 }
 
-                outFile.write(buildTarHeader(name, quint64(data.size())));
-                outFile.write(data);
+                putOutBa(buildTarHeader(name, quint64(data.size())));
+                putOutBa(data);
                 const int outPad = (TAR_BLOCK - (data.size() % TAR_BLOCK)) % TAR_BLOCK;
-                if (outPad > 0) outFile.write(QByteArray(outPad, '\0'));
+                if (outPad > 0) putOutBa(QByteArray(outPad, '\0'));
+                if (!success) break;
             } else {
                 // Copiar cabecera intacta y hacer streaming de datos por bloques de 64KB
-                outFile.write(blk);
+                if (!putOutBa(blk)) break;
                 qint64 remaining = sz;
                 char buf[65536];
                 while (remaining > 0) {
                     const qint64 toRead = std::min<qint64>(remaining, sizeof(buf));
                     const qint64 got = inFile.read(buf, toRead);
                     if (got <= 0) { success = false; break; }
-                    outFile.write(buf, got);
+                    if (!putOut(buf, got)) break;
                     remaining -= got;
                 }
                 if (!success) break;
                 const int pad = (TAR_BLOCK - (sz % TAR_BLOCK)) % TAR_BLOCK;
                 if (pad > 0) {
                     QByteArray padBuf = inFile.read(pad);
-                    outFile.write(padBuf);
+                    if (!putOutBa(padBuf)) break;
                 }
             }
         }
 
         inFile.close();
-        outFile.close();
 
         if (success) {
-            QFile::remove(newProjPath);
-            return QFile::rename(tempPath, newProjPath);
+            return outFile.commit();
         } else {
-            QFile::remove(tempPath);
+            outFile.cancelWriting();
             return false;
         }
     } else {
@@ -1197,9 +1246,10 @@ bool ProjectIO::updateProjectPathAndTitle(const QString &oldProjPath, const QStr
         root["metadata"] = md;
         QByteArray newJson = QJsonDocument(root).toJson(QJsonDocument::Indented);
 
-        if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
-        f.write(newJson);
-        f.close();
+        QSaveFile sf(newProjPath);
+        if (!sf.open(QIODevice::WriteOnly)) return false;
+        if (sf.write(newJson) != newJson.size()) { sf.cancelWriting(); return false; }
+        if (!sf.commit()) return false;
     }
 
     return true;

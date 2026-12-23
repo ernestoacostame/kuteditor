@@ -1,4 +1,5 @@
 #include "UndoManager.h"
+#include <cmath>
 #include "TrackModel.h"
 #include "ChapterModel.h"
 
@@ -177,13 +178,14 @@ void UndoManager::deleteRegion(double startSec, double endSec,
         QVariantMap m = v.toMap();
         QVariantMap s;
         s["sourceIdx"] = m.value("sourceIdx", -1).toInt();
-        s["timelineStart"] = qint64(m.value("startSec", 0).toDouble() * sr);
+        s["timelineStart"] = std::llround(m.value("startSec", 0).toDouble() * sr);
         s["sourceOffset"] =
-            qint64(m.value("sourceOffsetSec", 0).toDouble() * sr);
-        s["length"] = qint64(m.value("lengthSec", 0).toDouble() * sr);
-        s["fadeInLen"] = qint64(m.value("fadeInSec", 0).toDouble() * sr);
-        s["fadeOutLen"] = qint64(m.value("fadeOutSec", 0).toDouble() * sr);
+            std::llround(m.value("sourceOffsetSec", 0).toDouble() * sr);
+        s["length"] = std::llround(m.value("lengthSec", 0).toDouble() * sr);
+        s["fadeInLen"] = std::llround(m.value("fadeInSec", 0).toDouble() * sr);
+        s["fadeOutLen"] = std::llround(m.value("fadeOutSec", 0).toDouble() * sr);
         s["gain"] = m.value("gain", 1.0f).toFloat();
+        s["muted"] = m.value("muted", false).toBool();
         s["envelope"] = m.value("envelope");
         snaps.append(s);
       }
@@ -215,12 +217,13 @@ void UndoManager::deleteClipsInTrack(int trackIndex,
       QVariantMap c = cv.toMap();
       QVariantMap s;
       s["sourceIdx"] = c.value("sourceIdx", -1).toInt();
-      s["timelineStart"] = qint64(c.value("startSec", 0).toDouble() * sr);
-      s["sourceOffset"] = qint64(c.value("sourceOffsetSec", 0).toDouble() * sr);
-      s["length"] = qint64(c.value("lengthSec", 0).toDouble() * sr);
-      s["fadeInLen"] = qint64(c.value("fadeInSec", 0).toDouble() * sr);
-      s["fadeOutLen"] = qint64(c.value("fadeOutSec", 0).toDouble() * sr);
+      s["timelineStart"] = std::llround(c.value("startSec", 0).toDouble() * sr);
+      s["sourceOffset"] = std::llround(c.value("sourceOffsetSec", 0).toDouble() * sr);
+      s["length"] = std::llround(c.value("lengthSec", 0).toDouble() * sr);
+      s["fadeInLen"] = std::llround(c.value("fadeInSec", 0).toDouble() * sr);
+      s["fadeOutLen"] = std::llround(c.value("fadeOutSec", 0).toDouble() * sr);
       s["gain"] = c.value("gain", 1.0f).toFloat();
+      s["muted"] = c.value("muted", false).toBool();
       s["envelope"] = c.value("envelope");
       beforeAll.append(s);
     }
@@ -873,13 +876,15 @@ void UndoManager::removeGaps(const QVariant &trackVal) {
         m_trackModel->removeClips(ti, allIdx, false);
       for (const QVariant &v : clips) {
         QVariantMap c = v.toMap();
-        m_trackModel->addClipRaw(
-            ti, c["sourceIdx"].toInt(), qint64(c["startSec"].toDouble() * sr),
-            qint64(c["sourceOffsetSec"].toDouble() * sr),
-            qint64(c["lengthSec"].toDouble() * sr),
-            qint64(c.value("fadeInSec", 0).toDouble() * sr),
-            qint64(c.value("fadeOutSec", 0).toDouble() * sr),
+        const int ci = m_trackModel->addClipRaw(
+            ti, c["sourceIdx"].toInt(), std::llround(c["startSec"].toDouble() * sr),
+            std::llround(c["sourceOffsetSec"].toDouble() * sr),
+            std::llround(c["lengthSec"].toDouble() * sr),
+            std::llround(c.value("fadeInSec", 0).toDouble() * sr),
+            std::llround(c.value("fadeOutSec", 0).toDouble() * sr),
             c.value("gain", 1.0f).toFloat(), c.value("envelope").toList());
+        if (ci >= 0 && c.value("muted", false).toBool())
+          m_trackModel->setClipMuted(ti, ci, true);
       }
       m_trackModel->sortClips(ti);
     }
@@ -1363,13 +1368,14 @@ void UndoManager::deleteTrackRegions(const QVariantList &regions,
         const QVariantMap m = v.toMap();
         QVariantMap s;
         s["sourceIdx"] = m.value("sourceIdx", -1).toInt();
-        s["timelineStart"] = qint64(m.value("startSec", 0).toDouble() * sr);
+        s["timelineStart"] = std::llround(m.value("startSec", 0).toDouble() * sr);
         s["sourceOffset"] =
-            qint64(m.value("sourceOffsetSec", 0).toDouble() * sr);
-        s["length"] = qint64(m.value("lengthSec", 0).toDouble() * sr);
-        s["fadeInLen"] = qint64(m.value("fadeInSec", 0).toDouble() * sr);
-        s["fadeOutLen"] = qint64(m.value("fadeOutSec", 0).toDouble() * sr);
+            std::llround(m.value("sourceOffsetSec", 0).toDouble() * sr);
+        s["length"] = std::llround(m.value("lengthSec", 0).toDouble() * sr);
+        s["fadeInLen"] = std::llround(m.value("fadeInSec", 0).toDouble() * sr);
+        s["fadeOutLen"] = std::llround(m.value("fadeOutSec", 0).toDouble() * sr);
         s["gain"] = m.value("gain", 1.0f).toFloat();
+        s["muted"] = m.value("muted", false).toBool();
         s["envelope"] = m.value("envelope");
         snaps.append(s);
       }
@@ -1653,12 +1659,13 @@ void UndoManager::deleteMultipleClips(const QVariantList &selectedClips,
         QVariantMap c = cv.toMap();
         QVariantMap s;
         s["sourceIdx"] = c.value("sourceIdx", -1).toInt();
-        s["timelineStart"] = qint64(c.value("startSec", 0).toDouble() * sr);
-        s["sourceOffset"] = qint64(c.value("sourceOffsetSec", 0).toDouble() * sr);
-        s["length"] = qint64(c.value("lengthSec", 0).toDouble() * sr);
-        s["fadeInLen"] = qint64(c.value("fadeInSec", 0).toDouble() * sr);
-        s["fadeOutLen"] = qint64(c.value("fadeOutSec", 0).toDouble() * sr);
+        s["timelineStart"] = std::llround(c.value("startSec", 0).toDouble() * sr);
+        s["sourceOffset"] = std::llround(c.value("sourceOffsetSec", 0).toDouble() * sr);
+        s["length"] = std::llround(c.value("lengthSec", 0).toDouble() * sr);
+        s["fadeInLen"] = std::llround(c.value("fadeInSec", 0).toDouble() * sr);
+        s["fadeOutLen"] = std::llround(c.value("fadeOutSec", 0).toDouble() * sr);
         s["gain"] = c.value("gain", 1.0f).toFloat();
+        s["muted"] = c.value("muted", false).toBool();
         s["envelope"] = c.value("envelope");
         snaps.append(s);
       }

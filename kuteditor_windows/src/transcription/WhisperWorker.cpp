@@ -41,6 +41,11 @@ void WhisperWorker::run()
     QElapsedTimer timer;
     timer.start();
 
+    if (m_cancel && m_cancel->load()) {
+        emit failed(m_trackIndex, tr("Transcripción cancelada."));
+        return;
+    }
+
     // ---- Inicializar contexto Whisper ----
     struct whisper_context_params cparams = whisper_context_default_params();
     // Usar GPU si está disponible (NO-OP si se compiló sin soporte)
@@ -61,9 +66,19 @@ void WhisperWorker::run()
     struct whisper_full_params wparams =
         whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
 
-    // Idioma explícito para probar si el auto-detect falla
-    wparams.language = "es";
+    // Idioma elegido por el usuario ("auto" = autodetección de whisper).
+    // langUtf8 debe sobrevivir a whisper_full (wparams guarda el puntero).
+    const QByteArray langUtf8 = m_language.trimmed().toLower().toUtf8();
+    wparams.language = (langUtf8.isEmpty() || langUtf8 == "auto") ? "auto" : langUtf8.constData();
     wparams.detect_language = false;
+
+    // Cancelación real: whisper.cpp consulta este callback entre bloques.
+    if (m_cancel) {
+        wparams.abort_callback = [](void *ud) -> bool {
+            return static_cast<std::atomic_bool*>(ud)->load(std::memory_order_relaxed);
+        };
+        wparams.abort_callback_user_data = m_cancel.get();
+    }
 
     // Usaremos los parámetros estrictamente por defecto (salvo el idioma y el progreso)
     // para descartar que alguna optimización rompa la salida en tu versión 1.8.4.

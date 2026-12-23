@@ -13,6 +13,10 @@ Rectangle {
     property real maxTrackHeight: 500
     property bool isResizing: false
 
+    // Nº de nodos de una envolvente: en clipsModel (ListModel) llega como
+    // ListModel anidado (.count); desde C++ como array JS (.length).
+    function envCount(e) { return !e ? 0 : (e.count !== undefined ? e.count : (e.length || 0)) }
+
     Behavior on height {
         NumberAnimation { duration: 30; easing.type: Easing.OutQuad }
     }
@@ -1198,7 +1202,7 @@ Rectangle {
 
                         readonly property bool isGainModified: {
                             if (!modelData) return false
-                            const hasEnvelope = (modelData.envelope || []).length > 0
+                            const hasEnvelope = trackRoot.envCount(modelData.envelope) > 0
                             const hasFades = (modelData.fadeInSec || 0) > 0 || (modelData.fadeOutSec || 0) > 0
                             const hasCustomGain = Math.abs(_liveGain - 1.0) > 1e-4
                             return hasEnvelope || hasFades || hasCustomGain
@@ -1352,7 +1356,6 @@ Rectangle {
                                     gain: trackRoot.gain
                                     clipSourceOffset: clipRect ? (clipRect.modelData.sourceOffsetSec || 0) : 0
                                     clipLength: clipRect ? clipRect.clipLenSec : 0
-                                    timelineZoom: appRoot.timelineZoom
                                     timelineScrollX: 0
                                     secPerPixel: appRoot.secPerPixel
                                     clipTimelineStart: 0
@@ -1778,8 +1781,6 @@ Rectangle {
                             trackIndex: trackRoot.trackIndex
                             clipIndex: clipRect.index
 
-                            timelineScrollX: appRoot.timelineScrollX
-                            timelineZoom: appRoot.timelineZoom
                             secPerPixel: appRoot.secPerPixel
 
                             clipTimelineStart: clipRect.modelData ? (clipRect.modelData.startSec || 0) : 0
@@ -2223,7 +2224,18 @@ Rectangle {
 
                         Canvas {
                             id: envelopeCanvas
-                            anchors.fill: parent
+                            // Solo cubre la zona visible (+ margen, cuantizada a
+                            // bloques de 1024 px para no repintar en cada píxel de
+                            // scroll). Antes: tan ancho como el clip entero, con
+                            // un QImage enorme (> tamaño máx. de textura con zoom).
+                            readonly property real _chunk: 1024
+                            readonly property real visL: Math.max(0, Math.floor((appRoot.timelineScrollX - clipRect.x) / _chunk) * _chunk - _chunk)
+                            readonly property real visR: Math.min(clipRect.width, visL + clipArea.width + 3 * _chunk)
+                            x: visL
+                            y: 0
+                            width: Math.max(0, visR - visL)
+                            height: parent.height
+                            onXChanged: requestPaint()
                             visible: width > 0 && height > 0 && (
                                 clipRect.isGainModified || 
                                 mouseZone.containsMouse || 
@@ -2257,6 +2269,9 @@ Rectangle {
                                 const ctx = getContext("2d")
                                 ctx.reset()
                                 if (width <= 0 || height <= 0) return
+                                // Dibujar en coordenadas del clip completo.
+                                const cw = clipRect.width
+                                ctx.translate(-x, 0)
                                 
                                 const envelope = clipRect.modelData.envelope || []
                                 const envLen = envelope.count !== undefined ? envelope.count : (envelope.length || 0)
@@ -2285,7 +2300,7 @@ Rectangle {
                                             nodeX = clipRect.dragNodeSec
                                             nodeY = clipRect.dragNodeGain
                                         }
-                                        const px = clipLenSec > 0 ? (nodeX / clipLenSec) * width : 0
+                                        const px = clipLenSec > 0 ? (nodeX / clipLenSec) * cw : 0
                                         const py = yOffset + h - (h * (nodeY / 2.0))
                                         ctx.lineTo(px, py)
                                     }
@@ -2294,9 +2309,9 @@ Rectangle {
                                         let lastNodeY = lastNode.y
                                         if (envLen - 1 === clipRect.dragNodeIndex) lastNodeY = clipRect.dragNodeGain
                                         const py = yOffset + h - (h * (lastNodeY / 2.0))
-                                        ctx.lineTo(width, py)
+                                        ctx.lineTo(cw, py)
                                     }
-                                    ctx.lineTo(width, height)
+                                    ctx.lineTo(cw, height)
                                     ctx.closePath()
                                     ctx.fill()
  
@@ -2323,7 +2338,7 @@ Rectangle {
                                             nodeX = clipRect.dragNodeSec
                                             nodeY = clipRect.dragNodeGain
                                         }
-                                        const px = clipLenSec > 0 ? (nodeX / clipLenSec) * width : 0
+                                        const px = clipLenSec > 0 ? (nodeX / clipLenSec) * cw : 0
                                         const py = yOffset + h - (h * (nodeY / 2.0))
                                         ctx.lineTo(px, py)
                                     }
@@ -2332,13 +2347,13 @@ Rectangle {
                                         let lastNodeY = lastNode.y
                                         if (envLen - 1 === clipRect.dragNodeIndex) lastNodeY = clipRect.dragNodeGain
                                         const py = yOffset + h - (h * (lastNodeY / 2.0))
-                                        ctx.lineTo(width, py)
+                                        ctx.lineTo(cw, py)
                                     }
                                     ctx.stroke()
                                 } else {
                                     const fy = clipRect.gainY
                                     const fInX = clipRect.fadeInPx
-                                    const fOutX = width - clipRect.fadeOutPx
+                                    const fOutX = cw - clipRect.fadeOutPx
  
                                     // Relleno inferior oscuro
                                     ctx.fillStyle = Qt.rgba(0, 0, 0, 0.4)
@@ -2346,7 +2361,7 @@ Rectangle {
                                     ctx.moveTo(0, height)
                                     ctx.lineTo(fInX, fy)
                                     ctx.lineTo(fOutX, fy)
-                                    ctx.lineTo(width, height)
+                                    ctx.lineTo(cw, height)
                                     ctx.lineTo(0, height)
                                     ctx.closePath()
                                     ctx.fill()
@@ -2358,7 +2373,7 @@ Rectangle {
                                     ctx.moveTo(0, height)
                                     ctx.lineTo(fInX, fy)
                                     ctx.lineTo(fOutX, fy)
-                                    ctx.lineTo(width, height)
+                                    ctx.lineTo(cw, height)
                                     ctx.stroke()
                                 }
                             }
@@ -2373,7 +2388,7 @@ Rectangle {
                             y: clipRect.gainY - height / 2
                             width: 16
                             height: 16
-                            visible: (modelData.envelope || []).length === 0 && (clipRect.isGainModified || mouseZone.containsMouse || mouseZone.pressedInside)
+                            visible: trackRoot.envCount(modelData.envelope) === 0 && (clipRect.isGainModified || mouseZone.containsMouse || mouseZone.pressedInside)
                             z: 50
                             hoverEnabled: true
                             cursorShape: Qt.SizeVerCursor
@@ -2907,7 +2922,7 @@ Rectangle {
                 enabled: {
                     const ci = trackRoot.contextClipIndex
                     const clip = (ci >= 0 && ci < clipsModel.count) ? clipsModel.get(ci) : null
-                    return clip && (clip.envelope || []).length > 0
+                    return clip && trackRoot.envCount(clip.envelope) > 0
                 }
                 onTriggered: {
                     const ci = trackRoot.contextClipIndex

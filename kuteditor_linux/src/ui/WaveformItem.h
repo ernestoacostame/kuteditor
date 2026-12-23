@@ -4,6 +4,7 @@
 #include <QColor>
 #include <QPointer>
 #include "TrackModel.h"
+#include "audio/AudioMipmap.h"
 
 /**
  * WaveformItem — High-performance waveform visualization.
@@ -117,10 +118,27 @@ signals:
 protected:
     QSGNode *updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *) override;
     void geometryChange(const QRectF &newGeo, const QRectF &oldGeo) override;
+    void updatePolish() override;
 
 private:
     void updateMipmapConnection();
     float envelopeGainAt(float t) const;
+    // Marca la geometría como sucia: polish() refresca la caché del clip en el
+    // hilo GUI (updatePolish) y update() reconstruye en el hilo de render.
+    void markDirty();
+    void refreshClipCache();
+    void visibleCore(int &s, int &e) const;
+    bool viewportNeedsRebuild() const;
+
+    // Caché de tiempos del clip, rellenada en el hilo GUI (updatePolish).
+    // updatePaintNode no toca TrackModel (ni su mutex, compartido con audio).
+    double m_cStart = 0, m_cOffset = 0, m_cLen = 0;
+    bool m_cValid = false;
+    // Rango de columnas construido en el último updatePaintNode (con margen).
+    int m_builtStart = 0, m_builtEnd = -1;
+    // Buffers reutilizados entre frames (evita 3 asignaciones por clip/frame).
+    QVector<qint64> m_starts, m_ends;
+    QVector<AudioPeak> m_peaks;
 
     std::shared_ptr<AudioMipmap> m_currentMipmap;
 

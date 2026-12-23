@@ -5,6 +5,8 @@
 #include "ui/ChapterModel.h"
 
 #include <QFile>
+#include <QSaveFile>
+#include <QScopeGuard>
 #include <QDataStream>
 #include <QDebug>
 #include <QtEndian>
@@ -633,7 +635,21 @@ void ExportManager::applyLUFSNormalization(QVector<float> &samples,
 bool ExportManager::writeWavFile(const QString &filePath, const QVector<float> &samples,
                                  int sampleRate, int channels, int bitDepth)
 {
-    QFile f(filePath);
+    // Formato: 1=PCM, 3=IEEE float
+    const quint16 audioFormat = (bitDepth == 32) ? 3 : 1;
+    const quint16 bitsPerSample = bitDepth;
+    const quint32 byteRate = sampleRate * channels * (bitsPerSample / 8);
+    const quint16 blockAlign = channels * (bitsPerSample / 8);
+    // RIFF usa tamaños de 32 bits: rechazar en vez de escribir una cabecera rota.
+    const quint64 dataBytes = quint64(samples.size()) * quint64(bitsPerSample / 8);
+    if (dataBytes > 0xFFFFFFFFull - 44) {
+        m_lastError = tr("El audio exportado supera 4 GB: no soportado en WAV");
+        return false;
+    }
+
+    // QSaveFile: si la exportación falla no se destruye un archivo existente
+    // con el mismo nombre, y un disco lleno se detecta en vez de reportar éxito.
+    QSaveFile f(filePath);
     if (!f.open(QIODevice::WriteOnly)) {
         m_lastError = tr("No se puede abrir el archivo para escribir: %1").arg(filePath);
         return false;
@@ -642,12 +658,7 @@ bool ExportManager::writeWavFile(const QString &filePath, const QVector<float> &
     QDataStream ds(&f);
     ds.setByteOrder(QDataStream::LittleEndian);
 
-    // Formato: 1=PCM, 3=IEEE float
-    const quint16 audioFormat = (bitDepth == 32) ? 3 : 1;
-    const quint16 bitsPerSample = bitDepth;
-    const quint32 byteRate = sampleRate * channels * (bitsPerSample / 8);
-    const quint16 blockAlign = channels * (bitsPerSample / 8);
-    const quint32 dataSize = quint32(samples.size()) * (bitsPerSample / 8);
+    const quint32 dataSize = quint32(dataBytes);
     const quint32 fmtChunkSize = 16;
     const quint32 riffSize = 4 + (8 + fmtChunkSize) + (8 + dataSize);
 
@@ -670,34 +681,49 @@ bool ExportManager::writeWavFile(const QString &filePath, const QVector<float> &
     f.write("data", 4);
     ds << dataSize;
 
-    // Samples
-    if (bitDepth == 32) {
-        f.write(reinterpret_cast<const char*>(samples.constData()),
-                samples.size() * sizeof(float));
-    } else if (bitDepth == 24) {
+    // Samples (convertidos y escritos por bloques para no duplicar todo el
+    // buffer en memoria; cada write se comprueba).
+    bool ok = (ds.status() == QDataStream::Ok);
+    if (ok && bitDepth == 32) {
+        const qint64 bytes = qint64(samples.size()) * qint64(sizeof(float));
+        ok = f.write(reinterpret_cast<const char*>(samples.constData()), bytes) == bytes;
+    } else if (ok) {
+        const int bps = (bitDepth == 24) ? 3 : 2;
+        constexpr qint64 kChunkSamples = 32768;
         QByteArray buf;
-        buf.resize(samples.size() * 3);
-        for (int i = 0; i < samples.size(); ++i) {
-            const float clipped = std::max(-1.0f, std::min(1.0f, samples[i]));
-            const qint32 v = qint32(clipped * 8388607.0f);
-            buf[i*3 + 0] = char(v & 0xFF);
-            buf[i*3 + 1] = char((v >> 8) & 0xFF);
-            buf[i*3 + 2] = char((v >> 16) & 0xFF);
+        buf.resize(int(kChunkSamples * bps));
+        const qint64 total = samples.size();
+        for (qint64 base = 0; ok && base < total; base += kChunkSamples) {
+            const qint64 n = std::min(kChunkSamples, total - base);
+            char *p = buf.data();
+            for (qint64 i = 0; i < n; ++i) {
+                const float clipped = std::max(-1.0f, std::min(1.0f, samples[base + i]));
+                if (bps == 3) {
+                    const qint32 v = qint32(clipped * 8388607.0f);
+                    p[i*3 + 0] = char(v & 0xFF);
+                    p[i*3 + 1] = char((v >> 8) & 0xFF);
+                    p[i*3 + 2] = char((v >> 16) & 0xFF);
+                } else {
+                    // 16-bit PCM little-endian
+                    const qint16 v = qint16(clipped * 32767.0f);
+                    p[i*2 + 0] = char(v & 0xFF);
+                    p[i*2 + 1] = char((v >> 8) & 0xFF);
+                }
+            }
+            const qint64 bytes = n * bps;
+            ok = f.write(buf.constData(), bytes) == bytes;
         }
-        f.write(buf);
-    } else {
-        // 16-bit PCM por defecto
-        QByteArray buf;
-        buf.resize(samples.size() * 2);
-        qint16 *p = reinterpret_cast<qint16*>(buf.data());
-        for (int i = 0; i < samples.size(); ++i) {
-            const float clipped = std::max(-1.0f, std::min(1.0f, samples[i]));
-            p[i] = qint16(clipped * 32767.0f);
-        }
-        f.write(buf);
     }
 
-    f.close();
+    if (!ok) {
+        m_lastError = tr("Error al escribir el archivo: %1").arg(f.errorString());
+        f.cancelWriting();
+        return false;
+    }
+    if (!f.commit()) {
+        m_lastError = tr("Error al guardar el archivo: %1").arg(f.errorString());
+        return false;
+    }
     return true;
 }
 
@@ -869,36 +895,53 @@ bool ExportManager::exportViaFfmpeg(const QString &filePath, const QVector<float
         return false;
     }
 
-    // Escribir los samples en trozos.
+    // Escribir los samples en trozos, con backpressure: QProcess::write() solo
+    // encola en memoria, así que esperamos a que ffmpeg consuma antes de
+    // seguir (evita duplicar todo el PCM en RAM y que la codificación real
+    // ocurra después, contra un timeout fijo).
     const char *raw = reinterpret_cast<const char*>(samples.constData());
     const qint64 total = samples.size() * qint64(sizeof(float));
-    const qint64 chunk = 16 * 1024;  // 16KB para updates frecuentes de progreso
+    const qint64 chunk = 64 * 1024;
+    const qint64 maxPending = 1 << 20;  // 1 MB en el buffer de QProcess
     qint64 written = 0;
+    auto writeFailed = [&](const QString &why) {
+        m_lastError = tr("Error escribiendo a ffmpeg: %1").arg(why);
+        const QString tail = QString::fromUtf8(ff.readAll()).right(2000);
+        if (!tail.isEmpty()) m_lastError += QStringLiteral("\n") + tail;
+        ff.kill();
+        ff.waitForFinished(2000);
+        delete chapterMetaFile;
+        return false;
+    };
     while (written < total) {
         const qint64 toWrite = std::min(chunk, total - written);
         const qint64 w = ff.write(raw + written, toWrite);
-        if (w <= 0) {
-            m_lastError = tr("Error escribiendo a ffmpeg: %1").arg(ff.errorString());
-            ff.kill();
-            ff.waitForFinished(2000);
-            delete chapterMetaFile;
-            return false;
-        }
+        if (w <= 0) return writeFailed(ff.errorString());
         written += w;
+        while (ff.bytesToWrite() > maxPending) {
+            if (ff.state() == QProcess::NotRunning)
+                return writeFailed(tr("ffmpeg terminó inesperadamente"));
+            ff.waitForBytesWritten(50);
+            QCoreApplication::processEvents();
+        }
         emit exportProgress(80 + int(15.0 * written / total));
+        QCoreApplication::processEvents();
+    }
+    // Vaciar lo que quede antes de cerrar stdin.
+    while (ff.bytesToWrite() > 0 && ff.state() != QProcess::NotRunning) {
+        ff.waitForBytesWritten(50);
         QCoreApplication::processEvents();
     }
     ff.closeWriteChannel();
 
-    if (!ff.waitForFinished(60000)) {
-        m_lastError = tr("ffmpeg no terminó a tiempo");
-        ff.kill();
-        delete chapterMetaFile;
-        return false;
+    // Sin timeout fijo: episodios largos pueden tardar. Mantener la UI viva.
+    while (ff.state() != QProcess::NotRunning) {
+        ff.waitForFinished(100);
+        QCoreApplication::processEvents();
     }
     const QString out = QString::fromUtf8(ff.readAll());
     qDebug().noquote() << "[Export] ffmpeg output:\n" << out;
-    if (ff.exitCode() != 0) {
+    if (ff.exitStatus() != QProcess::NormalExit || ff.exitCode() != 0) {
         m_lastError = tr("ffmpeg devolvió error:\n%1").arg(out);
         delete chapterMetaFile;
         return false;
@@ -1003,6 +1046,9 @@ bool ExportManager::exportViaFlame(const QString &filePath, const QVector<float>
 
     QString out;
     int lastPct = -1;
+    // Sin límite total (episodios largos con -q 2 tardan): solo abortar si
+    // flame deja de producir salida durante mucho tiempo (cuelgue).
+    constexpr qint64 kStallTimeoutMs = 10 * 60 * 1000;
     QElapsedTimer timer;
     timer.start();
     const QRegularExpression rePct(QStringLiteral(R"((\d{1,3})%)"));
@@ -1010,6 +1056,7 @@ bool ExportManager::exportViaFlame(const QString &filePath, const QVector<float>
         fl.waitForReadyRead(80);
         const QString chunk = QString::fromUtf8(fl.readAll());
         if (!chunk.isEmpty()) {
+            timer.restart();
             out += chunk;
             auto it = rePct.globalMatch(chunk);
             int pct = -1;
@@ -1022,8 +1069,8 @@ bool ExportManager::exportViaFlame(const QString &filePath, const QVector<float>
             }
         }
         QCoreApplication::processEvents();
-        if (timer.elapsed() > 120000) {
-            m_lastError = tr("flame no terminó a tiempo");
+        if (timer.elapsed() > kStallTimeoutMs) {
+            m_lastError = tr("flame dejó de responder");
             fl.kill();
             fl.waitForFinished(1000);
             QFile::remove(tmpWavPath);
@@ -1033,7 +1080,7 @@ bool ExportManager::exportViaFlame(const QString &filePath, const QVector<float>
     out += QString::fromUtf8(fl.readAll());
     QFile::remove(tmpWavPath);
 
-    if (fl.exitCode() != 0) {
+    if (fl.exitStatus() != QProcess::NormalExit || fl.exitCode() != 0) {
         m_lastError = tr("flame devolvió error:\n%1").arg(out);
         return false;
     }
@@ -1054,6 +1101,26 @@ bool ExportManager::exportViaFlame(const QString &filePath, const QVector<float>
 // ============================================================================
 bool ExportManager::exportWithOptions(const QString &filePath, const QVariantMap &opts)
 {
+    // Reentrada: processEvents() durante el export permite lanzar otro export
+    // (que reiniciaría las mismas cadenas FX y pisaría m_lastError).
+    if (m_exporting) {
+        qWarning() << "[Export] Ya hay una exportación en curso; se ignora" << filePath;
+        return false;
+    }
+    m_exporting = true;
+
+    // El export procesa las MISMAS instancias de FX (master y por pista) que
+    // usa el hilo de audio en tiempo real. Detener el transporte y bloquear
+    // play/record mientras dure para evitar la carrera de datos.
+    if (m_audioEngine) {
+        m_audioEngine->stop();
+        m_audioEngine->setExportInProgress(true);
+    }
+    auto exportGuard = qScopeGuard([this] {
+        if (m_audioEngine) m_audioEngine->setExportInProgress(false);
+        m_exporting = false;
+    });
+
     m_lastError.clear();
     emit exportProgress(0); QCoreApplication::processEvents();
 

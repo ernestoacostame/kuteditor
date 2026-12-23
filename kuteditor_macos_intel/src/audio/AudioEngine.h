@@ -177,6 +177,10 @@ public:
 
     // Acceso a la cadena master (para ExportManager)
     const QVector<MasterEffect*>& masterFxChain() const { return m_fxChain; }
+    // Mientras ExportManager procesa las cadenas FX, play()/record() se bloquean
+    // (comparten instancias de FX con el hilo de audio).
+    void setExportInProgress(bool v) { m_exportInProgress = v; }
+    bool exportInProgress() const { return m_exportInProgress; }
 
     void onAudioInput(int trackIndex, const float *interleaved, int nFrames);
     void playbackMix(float *out, int nFrames);
@@ -207,6 +211,7 @@ private:
 
     State m_state = State::Stopped;
     bool m_monitoring = false;
+    bool m_exportInProgress = false;
     TrackModel *m_trackModel = nullptr;
 
     // --- Grabación ---

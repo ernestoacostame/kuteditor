@@ -8,6 +8,8 @@
 #include <QPointer>
 #include <QFile>
 #include <QProcess>
+#include <QTemporaryDir>
+#include <memory>
 
 class UpdateManager : public QObject
 {
@@ -84,6 +86,9 @@ private:
     QPointer<QNetworkReply> m_activeReply;
     QPointer<QProcess> m_installProcess;
     QFile *m_downloadFile = nullptr;
+    bool m_downloadWriteFailed = false;
+    // Directorio privado (0700, nombre aleatorio) para descarga + instalación.
+    std::unique_ptr<QTemporaryDir> m_updateDir;
 
     bool m_checking = false;
     bool m_downloading = false;

@@ -231,35 +231,70 @@ void TranscriptionManager::transcribeTrack(int trackIndex)
     }
 
     // Marcar como transcribiendo
-    m_transcriptions[trackIndex].transcribing = true;
-    m_transcriptions[trackIndex].progress = 0.0f;
-    m_transcriptions[trackIndex].segments.clear();
+    auto &tt = m_transcriptions[trackIndex];
+    cancelJob(tt);   // por si quedara un worker anterior vivo
+    const int jobId = m_nextJobId++;
+    tt.transcribing = true;
+    tt.progress = 0.0f;
+    tt.segments.clear();
+    tt.jobId = jobId;
+    tt.cancel = std::make_shared<std::atomic_bool>(false);
     emit transcriptionStateChanged(trackIndex);
 
     // Crear y lanzar worker
     auto *worker = new WhisperWorker(
         modelFilePath(m_activeModel), samples16k, trackIndex, m_language);
+    worker->setCancelFlag(tt.cancel);
 
-    connect(worker, &WhisperWorker::finished,
-            this, &TranscriptionManager::onWorkerFinished,
-            Qt::QueuedConnection);
-    connect(worker, &WhisperWorker::failed,
-            this, &TranscriptionManager::onWorkerFailed,
-            Qt::QueuedConnection);
-    connect(worker, &WhisperWorker::progressChanged,
-            this, &TranscriptionManager::onWorkerProgress,
-            Qt::QueuedConnection);
+    // Cada resultado se asocia a su jobId: los de trabajos cancelados o
+    // reemplazados se descartan.
+    auto isCurrent = [this](int t, int job) {
+        auto it = m_transcriptions.constFind(t);
+        return it != m_transcriptions.constEnd() && it->jobId == job;
+    };
+    connect(worker, &WhisperWorker::finished, this,
+            [this, jobId, isCurrent](int t, QVector<TranscriptSegment> segs) {
+                if (!isCurrent(t, jobId)) {
+                    qDebug() << "[Transcription] Resultado descartado (cancelado) para pista" << t;
+                    return;
+                }
+                onWorkerFinished(t, std::move(segs));
+            }, Qt::QueuedConnection);
+    connect(worker, &WhisperWorker::failed, this,
+            [this, jobId, isCurrent](int t, QString err) {
+                if (isCurrent(t, jobId)) onWorkerFailed(t, err);
+            }, Qt::QueuedConnection);
+    connect(worker, &WhisperWorker::progressChanged, this,
+            [this, jobId, isCurrent](int t, float p) {
+                if (isCurrent(t, jobId)) onWorkerProgress(t, p);
+            }, Qt::QueuedConnection);
 
     QThreadPool::globalInstance()->start(worker);
     qDebug() << "[Transcription] Iniciada transcripción de pista" << trackIndex
              << "(" << samples16k.size() / 16000.0 << "s de audio)";
 }
 
+TranscriptionManager::~TranscriptionManager()
+{
+    // Abortar inferencias en curso: si no, ~QCoreApplication espera al
+    // QThreadPool global hasta que whisper termine (cierre colgado).
+    for (auto it = m_transcriptions.begin(); it != m_transcriptions.end(); ++it)
+        cancelJob(it.value());
+}
+
+void TranscriptionManager::cancelJob(TrackTranscription &tt)
+{
+    if (tt.cancel) tt.cancel->store(true, std::memory_order_relaxed);
+    tt.cancel.reset();
+    tt.jobId = 0;
+}
+
 void TranscriptionManager::cancelTranscription(int trackIndex)
 {
-    // whisper.cpp no tiene cancel nativo; marcamos como no-transcribiendo
-    // y descartamos el resultado cuando llegue.
+    // Aborta la inferencia (abort_callback) y descarta cualquier resultado
+    // pendiente de ese trabajo.
     if (m_transcriptions.contains(trackIndex)) {
+        cancelJob(m_transcriptions[trackIndex]);
         m_transcriptions[trackIndex].transcribing = false;
         m_transcriptions[trackIndex].progress = 0.0f;
         emit transcriptionStateChanged(trackIndex);
@@ -302,6 +337,8 @@ QVariantList TranscriptionManager::transcriptionSegments(int trackIndex) const
 
 void TranscriptionManager::clearTranscription(int trackIndex)
 {
+    if (m_transcriptions.contains(trackIndex))
+        cancelJob(m_transcriptions[trackIndex]);
     m_transcriptions.remove(trackIndex);
     emit transcriptionStateChanged(trackIndex);
 }
@@ -455,7 +492,8 @@ void TranscriptionManager::downloadModel(const QString &modelName)
 
     // Ejecutar curl
     proc->start("curl", {
-        "-L",                    // seguir redirecciones
+        "-fL",                   // seguir redirecciones; HTTP >= 400 = error
+        "--proto", "=https",     // solo HTTPS (también en redirecciones)
         "--progress-bar",        // progreso en stderr
         "-o", tmpDest,           // archivo de salida
         url                      // URL del modelo
@@ -560,7 +598,7 @@ void TranscriptionManager::checkModelUpdates()
             }
         });
 
-        proc->start("curl", {"-s", "-I", "-L", modelUrl(name)});
+        proc->start("curl", {"-s", "-I", "-L", "--proto", "=https", modelUrl(name)});
         if (!proc->waitForStarted(3000)) {
             proc->deleteLater();
             // Contar como terminado para no bloquear el tracker
@@ -603,6 +641,8 @@ QJsonArray TranscriptionManager::transcriptionsToJson() const
 
 void TranscriptionManager::transcriptionsFromJson(const QJsonArray &arr)
 {
+    for (auto it = m_transcriptions.begin(); it != m_transcriptions.end(); ++it)
+        cancelJob(it.value());
     m_transcriptions.clear();
     for (const QJsonValue &v : arr) {
         const QJsonObject obj = v.toObject();
@@ -622,6 +662,8 @@ void TranscriptionManager::transcriptionsFromJson(const QJsonArray &arr)
         }
         tt.progress = 1.0f;
         tt.transcribing = false;
+        if (m_transcriptions.contains(trackIdx))
+            cancelJob(m_transcriptions[trackIdx]);
         m_transcriptions[trackIdx] = tt;
     }
     // Notify all tracks that transcription data changed
@@ -646,6 +688,8 @@ void TranscriptionManager::onWorkerFinished(int trackIndex,
     }
     data.segments = std::move(segments);
     data.transcribing = false;
+    data.jobId = 0;
+    data.cancel.reset();
     data.progress = 1.0f;
     emit transcriptionStateChanged(trackIndex);
     emit transcriptionFinished(trackIndex);
@@ -656,6 +700,8 @@ void TranscriptionManager::onWorkerFailed(int trackIndex, QString error)
     auto &data = m_transcriptions[trackIndex];
     data.transcribing = false;
     data.progress = 0.0f;
+    data.jobId = 0;
+    data.cancel.reset();
     emit transcriptionStateChanged(trackIndex);
     emit transcriptionError(trackIndex, error);
 }

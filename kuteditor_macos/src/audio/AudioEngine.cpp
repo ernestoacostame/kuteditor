@@ -20,6 +20,11 @@
 #include "fx/MonoMixerEffect.h"
 #include "fx/TrimGainEffect.h"
 
+#if defined(__SSE__) || defined(_M_X64) || (defined(_M_IX86_FP) && _M_IX86_FP >= 1)
+#include <xmmintrin.h>
+#define KUT_HAVE_MXCSR 1
+#endif
+#include <thread>
 #include <QDebug>
 #include <QMutexLocker>
 #include <cmath>
@@ -165,6 +170,7 @@ void AudioEngine::play()
 {
     if (m_state == State::Playing) return;
     if (m_state == State::Recording) return;
+    if (m_exportInProgress) return;   // export usa las mismas instancias de FX
     if (!m_trackModel || m_trackModel->count() == 0) return;
 
     const int maxFrames = totalFrames();
@@ -210,6 +216,7 @@ void AudioEngine::play()
 void AudioEngine::record()
 {
     if (m_state == State::Recording) return;
+    if (m_exportInProgress) return;   // export usa las mismas instancias de FX
     if (m_state == State::Playing) stop();
     if (!m_trackModel) return;
 
@@ -369,9 +376,21 @@ void AudioEngine::setLoopRegion(double startSec, double endSec)
 // =========================================================================
 //  Audio input (grabación)
 // =========================================================================
+// Flush-to-zero + denormals-are-zero en el hilo de audio: biquads y
+// seguidores de envolvente decaen a subnormales tras silencios y disparan
+// la CPU (x86). MXCSR es por hilo; ponerlo en cada callback es barato.
+// En ARM (aarch64) no se toca.
+static inline void enableDenormalFlush()
+{
+#ifdef KUT_HAVE_MXCSR
+    _mm_setcsr(_mm_getcsr() | 0x8040u);   // FTZ (bit 15) | DAZ (bit 6)
+#endif
+}
+
 void AudioEngine::onAudioInput(int trackIndex, const float *interleaved, int nFrames)
 {
     if (!interleaved || nFrames <= 0 || !m_trackModel) return;
+    enableDenormalFlush();
 
     float peakL = 0.0f, peakR = 0.0f;
     float sumL = 0.0f, sumR = 0.0f;
@@ -386,11 +405,9 @@ void AudioEngine::onAudioInput(int trackIndex, const float *interleaved, int nFr
         sumR += r * r;
     }
 
-    float gainTrack = 1.0f;
-    {
-        const QVariantMap d = m_trackModel->getTrackData(trackIndex);
-        gainTrack = d.value("gain", 1.0f).toFloat();
-    }
+    // mixerSnapshot no asigna memoria (getTrackData construía un QVariantMap
+    // en cada callback).
+    const float gainTrack = m_trackModel->mixerSnapshot(trackIndex).gain;
     peakL = std::min(1.0f, peakL * gainTrack);
     peakR = std::min(1.0f, peakR * gainTrack);
 
@@ -539,6 +556,25 @@ void AudioEngine::playbackMix(float *out, int nFrames)
     std::memset(out, 0, sizeof(float) * nFrames * CHANNELS);
 
     if ((m_state != State::Playing && m_state != State::Recording) || !m_trackModel) return;
+    enableDenormalFlush();
+
+    // El hilo GUI modifica m_tracks (añadir/quitar/mover pistas) bajo este
+    // mutex. Tomarlo una vez para todo el bloque (es recursivo: los helpers
+    // de TrackModel que lo vuelven a tomar no bloquean). Nunca bloquear el
+    // hilo de audio: reintentar tryLock un tiempo acotado (contención breve,
+    // p. ej. lecturas de QML) y si el GUI sigue ocupado, emitir silencio en
+    // este bloque.
+    QRecursiveMutex &tmx = m_trackModel->audioMutex();
+    bool tmLocked = tmx.tryLock();
+    if (!tmLocked) {
+        const qint64 budgetNs = std::min<qint64>(
+            500000, qint64(double(nFrames) / SAMPLE_RATE * 0.25e9));
+        const qint64 t0 = steadyClockNs();
+        while (!(tmLocked = tmx.tryLock()) && steadyClockNs() - t0 < budgetNs)
+            std::this_thread::yield();
+        if (!tmLocked) return;   // silencio (out ya está a cero)
+    }
+    struct TmUnlock { QRecursiveMutex &m; ~TmUnlock() { m.unlock(); } } tmUnlock{tmx};
 
     const int trackCount = m_trackModel->rowCount();
     if (trackCount == 0) return;
@@ -624,7 +660,8 @@ void AudioEngine::playbackMix(float *out, int nFrames)
         }
 
         // --- Aplicar cadena FX de la pista ---
-        TrackFxChain *fxc = m_trackModel->trackFxChain(t);
+        // trackFxChainIfExists: nunca crea QObjects en el hilo de audio.
+        TrackFxChain *fxc = m_trackModel->trackFxChainIfExists(t);
         if (fxc && fxc->hasActiveEffects()) {
             AutoDuckEffect *ad = fxc->autoDuck();
             if (ad && ad->enabled()) {
@@ -671,6 +708,11 @@ void AudioEngine::playbackMix(float *out, int nFrames)
             }
 
             fxc->process(trackBuf.data(), nFrames, 2, SAMPLE_RATE);
+
+            // AutoDuck::process() es un no-op: la atenuación real la aplica
+            // processDuck() (igual que en ExportManager::mixDown).
+            if (ad && ad->enabled())
+                ad->processDuck(trackBuf.data(), nFrames, 2, SAMPLE_RATE);
         }
 
         // --- Sumar al bus master y medir niveles ---
@@ -745,8 +787,7 @@ void AudioEngine::playbackMix(float *out, int nFrames)
             const qint64 tgtFrames = m_trackModel->trackFrameCount(tgtIdx);
 
             if (tgtFrames > 0 && startFrame < tgtFrames) {
-                const QVariantMap tgtSnapData = m_trackModel->getTrackData(tgtIdx);
-                const float tgtGain = tgtSnapData.value("gain", 1.0f).toFloat();
+                const float tgtGain = tgtSnap.gain;   // sin QVariantMap en el hilo RT
                 const float tgtPan = m_trackModel->getTrackPan(tgtIdx);
                 const float tgtGainL = std::min(1.0f, 1.0f - tgtPan);
                 const float tgtGainR = std::min(1.0f, 1.0f + tgtPan);
@@ -896,8 +937,12 @@ void AudioEngine::onUpdateTimer()
     }
     emit levelsChanged();
 
-    if (m_trackModel)
+    if (m_trackModel) {
+        // Señales de la grabación en vivo (antes se emitían desde el hilo de
+        // audio en writeSamplesAt).
+        m_trackModel->flushLiveRecordingUpdates();
         emit m_trackModel->trackLevelsChanged();
+    }
 }
 
 QVector<float> AudioEngine::trackSamples(int trackIndex) const

@@ -1,4 +1,5 @@
 #pragma once
+#include <atomic>
 #include <memory>
 
 #include <QObject>
@@ -31,6 +32,8 @@ struct AudioPeak {
 class AudioMipmap : public QObject {
     Q_OBJECT
 public:
+    /// Objeto dueño de los datos externos (loadExternal), o nullptr.
+    const void *externalOwner() const { QMutexLocker l(&m_mutex); return m_extOwner.get(); }
     explicit AudioMipmap(QObject *parent = nullptr);
     ~AudioMipmap() override;
 
@@ -131,4 +134,7 @@ private:
 
     bool m_ready = false;
     QFuture<void> m_calcFuture;
+    // Pide al cálculo en curso que aborte (antes de recargar / destruir).
+    std::atomic_bool m_cancelCalc{false};
+    void stopCalculation();
 };

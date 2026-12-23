@@ -14,6 +14,7 @@
 #include "audio/AudioMipmap.h"
 #include "audio/MmapAudioBuffer.h"
 #include <memory>
+#include <atomic>
 
 /**
  * Modelo de pistas con arquitectura de CLIPS.
@@ -149,6 +150,16 @@ public:
   Q_INVOKABLE QVariantMap getTrackData(int index) const;
   Q_INVOKABLE void clearAudio(int index);
   Q_INVOKABLE TrackFxChain *trackFxChain(int index);
+  // Para el hilo de audio: nunca crea la cadena (no asigna memoria).
+  TrackFxChain *trackFxChainIfExists(int index) const;
+
+  // Mutex que protege m_tracks y los buffers. El hilo de audio lo toma con
+  // tryLock una vez por bloque (es recursivo: los helpers anidados no bloquean).
+  QRecursiveMutex &audioMutex() const { return m_bufMutex; }
+
+  // Hilo GUI (timer de AudioEngine): emite las señales de refresco que
+  // writeSamplesAt ya no emite desde el hilo de audio.
+  void flushLiveRecordingUpdates();
 
   // --- Clipboard persistente (soporta copiar/pegar entre proyectos) ---
   Q_INVOKABLE bool copyTracks(const QVariantList &trackIndices);
@@ -313,6 +324,10 @@ public:
              float peak); // legacy; equivalente a peaks del clip en grabación
   Q_INVOKABLE QVariantList trackPeaks(int index) const;
   std::shared_ptr<AudioMipmap> clipMipmap(int trackIndex, int clipIndex) const;
+  // Tiempos del clip (segundos) sin construir un QVariantMap. Devuelve false
+  // si el índice no es válido.
+  bool clipTiming(int trackIndex, int clipIndex, double &startSec,
+                  double &sourceOffsetSec, double &lengthSec) const;
   void rebuildPeaks(int index);
   void clearPeaks(int index);
 
@@ -373,8 +388,9 @@ public:
                        int sampleRate, int channels);
 
   /// Añade un clip a una pista dado un snapshot {sourceIdx, timelineStart,
-  /// sourceOffset, length}. No ordena ni valida más allá de sourceIdx.
-  Q_INVOKABLE void addClipRaw(int trackIndex, int sourceIdx,
+  /// sourceOffset, length}. Inserta manteniendo el orden por timelineStart
+  /// y devuelve el índice del clip insertado (-1 si no se insertó).
+  Q_INVOKABLE int addClipRaw(int trackIndex, int sourceIdx,
                               qint64 timelineStart, qint64 sourceOffset,
                               qint64 length, qint64 fadeInLen = 0,
                               qint64 fadeOutLen = 0, float gain = 1.0f,
@@ -581,6 +597,15 @@ private:
                                 qint64 toFrame);
 
   void emitRowChanged(int row, const QVector<int> &roles);
+  // Copy-on-write antes de modificar samples in situ: los clips copiados, el
+  // portapapeles y los snapshots de undo comparten el mismo buffer.
+  void detachSamples(AudioSource &s, int trackIndex);
+  // Conecta TrackFxChain::changed -> checkRNNoiseProcessing (DeNoiser offline).
+  void connectFxChain(TrackFxChain *fx);
+
+  // writeSamplesAt (hilo de audio) marca que hay cambios de grabación en vivo;
+  // flushLiveRecordingUpdates (hilo GUI) emite las señales.
+  std::atomic<bool> m_liveRecDirty{false};
 
   QVector<Track> m_tracks;
   QVector<ClipboardTrack> m_clipboardTracks;
