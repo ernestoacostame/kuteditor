@@ -9,11 +9,14 @@
 #include <QDir>
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QPointer>
+#include <QProcess>
 
 #include "WhisperWorker.h"
 
 #include <atomic>
 #include <memory>
+#include <functional>
 
 class TrackModel;
 
@@ -36,9 +39,12 @@ class TranscriptionManager : public QObject
 
     /// ¿Se compiló con soporte Whisper?
     Q_PROPERTY(bool available READ isAvailable CONSTANT)
-    Q_PROPERTY(QString gpuName READ gpuName CONSTANT)
-    Q_PROPERTY(QString gpuBackend READ gpuBackend CONSTANT)
-    Q_PROPERTY(bool hasGpu READ hasGpu CONSTANT)
+    // La detección de GPU es asíncrona (vulkaninfo / nvidia-smi pueden
+    // tardar segundos): estas propiedades cambian al terminar el sondeo.
+    Q_PROPERTY(QString gpuName READ gpuName NOTIFY gpuChanged)
+    Q_PROPERTY(QString gpuBackend READ gpuBackend NOTIFY gpuChanged)
+    Q_PROPERTY(bool hasGpu READ hasGpu NOTIFY gpuChanged)
+    Q_PROPERTY(bool gpuDetecting READ gpuDetecting NOTIFY gpuChanged)
 
     /// ¿Hay un modelo descargado y listo para usar?
     Q_PROPERTY(bool modelReady READ isModelReady NOTIFY modelStatusChanged)
@@ -75,6 +81,9 @@ public:
 
     /// True si hay una GPU usable detectada
     bool hasGpu() const { return m_gpuBackend != "CPU"; }
+
+    /// True mientras los sondeos de GPU siguen en curso
+    bool gpuDetecting() const { return m_gpuDetecting; }
     bool isModelReady() const;
 
     QString activeModel() const { return m_activeModel; }
@@ -171,6 +180,9 @@ signals:
     void downloadFinished(QString modelName);
     void downloadError(QString message);
 
+    /// Resultado de la detección asíncrona de GPU disponible/cambiado.
+    void gpuChanged();
+
 private slots:
     void onWorkerFinished(int trackIndex, QVector<TranscriptSegment> segments);
     void onWorkerFailed(int trackIndex, QString error);
@@ -213,8 +225,15 @@ private:
     };
     static QVector<ModelInfo> availableModels();
 
-    // GPU detection (runtime)
+    // GPU detection (runtime, asíncrona: no bloquea el arranque)
     void detectGpu();
+    void probeVulkan();
+    void probeCuda();
+    void finishGpuDetection();
+    void runProbe(const QString &program, const QStringList &args,
+                  std::function<void(bool ok, const QString &stdOut)> done);
+    bool m_gpuDetecting = false;
+    QPointer<QProcess> m_probeProc;   // sondeo de GPU en curso (si hay)
     QString m_gpuName    = "No detectada";
     QString m_gpuBackend = "CPU";
 };

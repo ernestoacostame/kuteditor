@@ -101,7 +101,7 @@ public:
     Q_INVOKABLE void setLoopRegion(double startSec, double endSec);
     Q_INVOKABLE void clearLoopRegion() { setLoopRegion(-1, -1); }
     Q_INVOKABLE void setPlaybackRate(float rate);
-    float playbackRate() const { return m_playbackRate; }
+    float playbackRate() const { return m_playbackRate.load(std::memory_order_relaxed); }
     bool returnPlayheadOnStop() const { return m_returnPlayheadOnStop; }
     void setReturnPlayheadOnStop(bool v) {
         if (m_returnPlayheadOnStop == v) return;
@@ -121,8 +121,8 @@ public:
         return double(m_playheadFrame.load(std::memory_order_relaxed)) / SAMPLE_RATE;
     }
     double totalTime() const { return m_totalTime; }
-    bool isPlaying() const { return m_state == State::Playing; }
-    bool isRecording() const { return m_state == State::Recording; }
+    bool isPlaying() const { return m_state.load(std::memory_order_acquire) == State::Playing; }
+    bool isRecording() const { return m_state.load(std::memory_order_acquire) == State::Recording; }
     qint64 samplesRecorded() const {
         return m_samplesRecorded.load(std::memory_order_relaxed);
     }
@@ -179,12 +179,12 @@ public:
     const QVector<MasterEffect*>& masterFxChain() const { return m_fxChain; }
     // Mientras ExportManager procesa las cadenas FX, play()/record() se bloquean
     // (comparten instancias de FX con el hilo de audio).
-    void setExportInProgress(bool v) { m_exportInProgress = v; }
-    bool exportInProgress() const { return m_exportInProgress; }
+    void setExportInProgress(bool v) { m_exportInProgress.store(v, std::memory_order_release); }
+    bool exportInProgress() const { return m_exportInProgress.load(std::memory_order_acquire); }
 
     void onAudioInput(int trackIndex, const float *interleaved, int nFrames);
     void playbackMix(float *out, int nFrames);
-    bool isOutputActive() const { return m_state == State::Playing; }
+    bool isOutputActive() const { return m_state.load(std::memory_order_acquire) == State::Playing; }
     Q_INVOKABLE void checkMonitoring();
 
 signals:
@@ -209,9 +209,10 @@ private slots:
 private:
     enum class State { Stopped, Playing, Recording };
 
-    State m_state = State::Stopped;
-    bool m_monitoring = false;
-    bool m_exportInProgress = false;
+    // Compartidos entre el hilo GUI y el callback de audio: atómicos.
+    std::atomic<State> m_state{State::Stopped};
+    bool m_monitoring = false;                     // solo hilo GUI
+    std::atomic<bool> m_exportInProgress{false};
     TrackModel *m_trackModel = nullptr;
 
     // --- Grabación ---
@@ -228,16 +229,27 @@ private:
     std::atomic<qint64> m_mixCallbackNs{0};
     std::atomic<qint64> m_loopStartFrame{-1};
     std::atomic<qint64> m_loopEndFrame{-1};
-    float  m_playbackRate   = 1.0f;
+    std::atomic<float> m_playbackRate{1.0f};
     bool   m_returnPlayheadOnStop = false;
     std::atomic<qint64> m_playStartFrame{0};
 
     // --- Niveles master ---
     float m_masterLeftLevel = 0.0f;
     float m_masterRightLevel = 0.0f;
-    float m_peakAccumL = 0.0f;
-    float m_peakAccumR = 0.0f;
-    bool  m_peakAccumValid = false;
+    // Acumuladores de pico: el hilo de audio hace max(), el timer GUI los
+    // lee y los pone a cero (exchange).
+    std::atomic<float> m_peakAccumL{0.0f};
+    std::atomic<float> m_peakAccumR{0.0f};
+    std::atomic<bool>  m_peakAccumValid{false};
+
+    // --- Estado exclusivo del hilo de audio (variable speed) ---
+    // Fase fraccionaria de la posición en el source que no cabe en el
+    // playhead entero; se conserva entre bloques para que el remuestreo
+    // sea continuo. m_rtPhaseHead es el playhead que dejó el último bloque:
+    // si al empezar el siguiente no coincide (seek, play, loop), la fase se
+    // reinicia.
+    double m_rtSrcPhase = 0.0;
+    qint64 m_rtPhaseHead = -1;
 
     double m_currentTime = 0.0;
     double m_totalTime = 0.0;

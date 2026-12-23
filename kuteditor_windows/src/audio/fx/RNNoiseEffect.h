@@ -42,8 +42,14 @@ signals:
     void spectralDataChanged();
 
 private:
-    void initStates(int channels);
+    void initStates(int channels, int sampleRate);
     void cleanupStates();
+    // Prepara FIFOs y línea de retardo del dry: la salida arranca con un
+    // frame RNNoise (480 muestras @48k) de ceros, de modo que siempre hay
+    // salida húmeda disponible (latencia fija, sin tramos dry al inicio) y
+    // el dry se retrasa exactamente lo mismo para que la mezcla dry/wet no
+    // produzca filtrado en peine.
+    void primeBuffers(int ch, int sampleRate);
 
     float m_reduction = 1.0f; // 0.0 = Dry, 1.0 = Wet
     bool m_isProcessing = false;
@@ -59,4 +65,7 @@ private:
     // Buffers circulares (FIFO) para cada canal
     std::vector<float> m_fifoIn[2];
     std::vector<float> m_fifoOut[2];
+    // Retardo del dry igual a la latencia del camino wet
+    std::vector<float> m_dryDelay[2];
+    size_t m_dryPos[2] = {0, 0};
 };

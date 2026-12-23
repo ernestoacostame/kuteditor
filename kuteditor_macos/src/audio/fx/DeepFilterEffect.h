@@ -144,9 +144,17 @@ public:
     void reset() override {
 #ifdef HAVE_DEEPFILTERNET
         std::lock_guard<std::mutex> lock(m_mutex);
+        // Cebar la salida con un frame de latencia (ceros): tras cada bloque
+        // m_outCount >= nFrames siempre, así nunca quedan muestras dry
+        // intercaladas entre tramos procesados (clics al iniciar playback
+        // cuando nFrames no es múltiplo del frame length).
+        const int prime = std::clamp(m_frameLength, 0, MAX_FRAME_LEN);
         for (int ch = 0; ch < 2; ++ch) {
             m_inRead[ch] = m_inWrite[ch] = m_inCount[ch] = 0;
-            m_outRead[ch] = m_outWrite[ch] = m_outCount[ch] = 0;
+            std::fill(m_outRing[ch], m_outRing[ch] + prime, 0.0f);
+            m_outRead[ch] = 0;
+            m_outWrite[ch] = prime % RING_SIZE;
+            m_outCount[ch] = prime;
         }
 #endif
     }
@@ -199,7 +207,24 @@ private:
             }
         }
 
-        m_frameLength = (int)df_get_frame_length(m_dfState[0]);
+        // Validar el frame length del modelo contra los buffers fijos
+        // (m_block/m_outBlock) y el ring: si no cabe, no activar el efecto
+        // (queda en bypass) en vez de desbordar memoria.
+        const int frameLen = (int)df_get_frame_length(m_dfState[0]);
+        if (frameLen <= 0 || frameLen > MAX_FRAME_LEN) {
+            qWarning() << "[DeepFilter] ✗ Frame length no soportado:" << frameLen
+                       << "(máximo" << MAX_FRAME_LEN << ") — efecto desactivado.";
+            for (int ch = 0; ch < 2; ++ch) {
+                if (m_dfState[ch]) { df_free(m_dfState[ch]); m_dfState[ch] = nullptr; }
+            }
+            emit errorOccurred(QStringLiteral("Modelo DeepFilterNet incompatible (frame length %1).")
+                                   .arg(frameLen));
+            return false;
+        }
+        {
+            std::lock_guard<std::mutex> lock(m_mutex);
+            m_frameLength = frameLen;
+        }
         m_isReady = true;
         m_downloadProgress = 1.0f;
 
@@ -289,9 +314,12 @@ private:
     int m_outWrite[2] = {0, 0};
     int m_outCount[2] = {0, 0};
 
-    // Bloques temporales para process (evitar allocation por frame)
-    float m_block[480] = {};
-    float m_outBlock[480] = {};
+    // Bloques temporales para process (evitar allocation por frame).
+    // DeepFilterNet3 usa 480; se admite hasta MAX_FRAME_LEN (validado en
+    // loadModel()).
+    static constexpr int MAX_FRAME_LEN = 2048;
+    float m_block[MAX_FRAME_LEN] = {};
+    float m_outBlock[MAX_FRAME_LEN] = {};
 
     bool m_downloading = false;
     bool m_initAttempted = false;

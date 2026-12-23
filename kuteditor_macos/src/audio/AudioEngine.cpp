@@ -37,6 +37,34 @@ static qint64 steadyClockNs()
         std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 
+// max() lock-free sobre un float atómico (acumuladores de pico RT → GUI).
+static inline void atomicMaxFloat(std::atomic<float> &a, float v)
+{
+    float cur = a.load(std::memory_order_relaxed);
+    while (v > cur && !a.compare_exchange_weak(cur, v, std::memory_order_relaxed)) {
+    }
+}
+
+// Remuestreo lineal de un segmento estéreo interleaved `seg` (srcN frames)
+// a nFrames de salida, empezando en la posición fraccionaria `phase` y
+// avanzando `rate` frames de source por frame de salida.
+static inline void resampleLinearStereo(float *dst, const float *seg, int srcN,
+                                        int nFrames, double phase, float rate,
+                                        float gL, float gR)
+{
+    for (int f = 0; f < nFrames; ++f) {
+        const double srcPos = phase + double(f) * rate;
+        const qint64 idx0 = qint64(srcPos);
+        if (idx0 >= srcN - 1) break;
+        const qint64 idx1 = idx0 + 1;
+        const float frac = float(srcPos - double(idx0));
+        const float l = seg[idx0 * 2 + 0] * (1.f - frac) + seg[idx1 * 2 + 0] * frac;
+        const float r = seg[idx0 * 2 + 1] * (1.f - frac) + seg[idx1 * 2 + 1] * frac;
+        dst[f * 2 + 0] = l * gL;
+        dst[f * 2 + 1] = r * gR;
+    }
+}
+
 AudioEngine::AudioEngine(QObject *parent)
     : QObject(parent)
 {
@@ -136,8 +164,8 @@ float AudioEngine::compGainReduction() const { return m_compressor->gainReductio
 void AudioEngine::setPlaybackRate(float rate)
 {
     rate = std::clamp(rate, 0.5f, 3.0f);
-    if (qFuzzyCompare(rate, m_playbackRate)) return;
-    m_playbackRate = rate;
+    if (qFuzzyCompare(rate, m_playbackRate.load(std::memory_order_relaxed))) return;
+    m_playbackRate.store(rate, std::memory_order_relaxed);
     emit playbackRateChanged();
 }
 
@@ -301,9 +329,9 @@ void AudioEngine::stop()
 
     m_masterLeftLevel = 0.0f;
     m_masterRightLevel = 0.0f;
-    m_peakAccumL = 0.0f;
-    m_peakAccumR = 0.0f;
-    m_peakAccumValid = false;
+    m_peakAccumL.store(0.0f, std::memory_order_relaxed);
+    m_peakAccumR.store(0.0f, std::memory_order_relaxed);
+    m_peakAccumValid.store(false, std::memory_order_relaxed);
     if (m_trackModel) {
         for (int i = 0; i < m_trackModel->rowCount(); ++i) {
             m_trackModel->updateTrackLevel(i, 0.0f, 0.0f);
@@ -417,13 +445,11 @@ void AudioEngine::onAudioInput(int trackIndex, const float *interleaved, int nFr
     const float smoothedR = (peakR > prevR) ? peakR : (prevR * 0.85f + peakR * 0.15f);
     m_trackModel->updateTrackLevel(trackIndex, smoothedL, smoothedR);
 
-    if (m_state == State::Recording) {
-        if (peakL > m_peakAccumL) m_peakAccumL = peakL;
-        if (peakR > m_peakAccumR) m_peakAccumR = peakR;
-        m_peakAccumValid = true;
-    }
+    if (m_state.load(std::memory_order_acquire) != State::Recording) return;
 
-    if (m_state != State::Recording) return;
+    atomicMaxFloat(m_peakAccumL, peakL);
+    atomicMaxFloat(m_peakAccumR, peakR);
+    m_peakAccumValid.store(true, std::memory_order_relaxed);
 
     qint64 startFrame;
     int framesAlready;
@@ -555,7 +581,8 @@ void AudioEngine::playbackMix(float *out, int nFrames)
 
     std::memset(out, 0, sizeof(float) * nFrames * CHANNELS);
 
-    if ((m_state != State::Playing && m_state != State::Recording) || !m_trackModel) return;
+    const State state = m_state.load(std::memory_order_acquire);
+    if ((state != State::Playing && state != State::Recording) || !m_trackModel) return;
     enableDenormalFlush();
 
     // El hilo GUI modifica m_tracks (añadir/quitar/mover pistas) bajo este
@@ -583,9 +610,22 @@ void AudioEngine::playbackMix(float *out, int nFrames)
 
     qint64 startFrame = m_playheadFrame.load(std::memory_order_relaxed);
 
-    const float rate = m_playbackRate;
-    // Cuántos frames del source consumiremos en este bloque
-    const qint64 sourceAdvance = qint64(std::ceil(double(nFrames) * rate));
+    const float rate = m_playbackRate.load(std::memory_order_relaxed);
+    const bool unityRate = qFuzzyCompare(rate, 1.0f);
+    // Fase fraccionaria arrastrada desde el bloque anterior. Si el playhead
+    // no es el que dejamos (seek/play/loop desde el GUI) o rate == 1, se
+    // reinicia: así el remuestreo es continuo entre bloques (sin el salto
+    // de fase por bloque que causaba ceil()).
+    if (unityRate || startFrame != m_rtPhaseHead)
+        m_rtSrcPhase = 0.0;
+    const double srcPhase = m_rtSrcPhase;
+    // Posición exacta (relativa a startFrame) al final del bloque
+    const double exactAdvance = unityRate ? double(nFrames)
+                                          : srcPhase + double(nFrames) * rate;
+    // Frames enteros que avanza el playhead; el resto queda como fase
+    const qint64 sourceAdvance = qint64(std::floor(exactAdvance));
+    // Frames de source a leer para interpolar todo el bloque (+2 de margen)
+    const int srcFramesNeeded = int(std::ceil(exactAdvance)) + 2;
     qint64 maxFrameSeen = 0;
 
     for (int t = 0; t < trackCount; ++t) {
@@ -595,7 +635,7 @@ void AudioEngine::playbackMix(float *out, int nFrames)
             m_trackModel->updateTrackLevel(t, 0.0f, 0.0f);
             continue;
         }
-        if (m_state == State::Recording && snap.armed) {
+        if (state == State::Recording && snap.armed) {
             continue;
         }
         if (anySolo && !snap.solo) {
@@ -626,37 +666,30 @@ void AudioEngine::playbackMix(float *out, int nFrames)
             trackBuf.resize(nFrames * 2);
         std::memset(trackBuf.data(), 0, sizeof(float) * nFrames * 2);
 
-        if (qFuzzyCompare(rate, 1.0f)) {
+        if (unityRate) {
+            // Fast path: rate == 1.0, lectura directa sin interpolación
+            // readMixSegment aplica fades, gain de clip, envelope y denoiser
             thread_local QVector<float> segBuf;
             if (segBuf.size() < nFrames * 2)
                 segBuf.resize(nFrames * 2);
 
             m_trackModel->readMixSegment(t, startFrame, nFrames, segBuf.data());
 
+            // Aplicar gain de pista y pan
             for (int f = 0; f < nFrames; ++f) {
                 trackBuf[f * 2 + 0] = segBuf[f * 2 + 0] * gain * gainL;
                 trackBuf[f * 2 + 1] = segBuf[f * 2 + 1] * gain * gainR;
             }
         } else {
-            const int srcFramesNeeded = int(sourceAdvance) + 2;
+            // Slow path: rate != 1.0, leer srcFramesNeeded frames y resamplear
+            // con interpolación lineal desde la fase arrastrada
             thread_local QVector<float> segBuf;
             if (segBuf.size() < srcFramesNeeded * 2)
                 segBuf.resize(srcFramesNeeded * 2);
 
             m_trackModel->readMixSegment(t, startFrame, srcFramesNeeded, segBuf.data());
-
-            for (int f = 0; f < nFrames; ++f) {
-                const double srcPos = double(f) * rate;
-                const qint64 idx0 = qint64(srcPos);
-                if (idx0 >= srcFramesNeeded - 1) break;
-                const qint64 idx1 = idx0 + 1;
-                const float frac = float(srcPos - idx0);
-
-                const float l = segBuf[idx0 * 2 + 0] * (1.f - frac) + segBuf[idx1 * 2 + 0] * frac;
-                const float r = segBuf[idx0 * 2 + 1] * (1.f - frac) + segBuf[idx1 * 2 + 1] * frac;
-                trackBuf[f * 2 + 0] = l * gain * gainL;
-                trackBuf[f * 2 + 1] = r * gain * gainR;
-            }
+            resampleLinearStereo(trackBuf.data(), segBuf.constData(), srcFramesNeeded,
+                                 nFrames, srcPhase, rate, gain * gainL, gain * gainR);
         }
 
         // --- Aplicar cadena FX de la pista ---
@@ -680,22 +713,15 @@ void AudioEngine::playbackMix(float *out, int nFrames)
                             if (trackScBuf.size() < nFrames * 2) trackScBuf.resize(nFrames * 2);
                             std::memset(trackScBuf.data(), 0, sizeof(float) * nFrames * 2);
 
-                            if (qFuzzyCompare(rate, 1.0f)) {
+                            if (unityRate) {
                                 m_trackModel->readMixSegment(ctrlIdx, startFrame, nFrames, trackScBuf.data());
                             } else {
-                                const int srcN = int(sourceAdvance) + 2;
+                                const int srcN = srcFramesNeeded;
                                 thread_local QVector<float> scSeg;
                                 if (scSeg.size() < srcN * 2) scSeg.resize(srcN * 2);
                                 m_trackModel->readMixSegment(ctrlIdx, startFrame, srcN, scSeg.data());
-                                for (int f = 0; f < nFrames; ++f) {
-                                    const double srcPos = double(f) * rate;
-                                    const qint64 idx0 = qint64(srcPos);
-                                    if (idx0 >= srcN - 1) break;
-                                    const qint64 idx1 = idx0 + 1;
-                                    const float frac = float(srcPos - idx0);
-                                    trackScBuf[f * 2 + 0] = scSeg[idx0 * 2 + 0] * (1.f - frac) + scSeg[idx1 * 2 + 0] * frac;
-                                    trackScBuf[f * 2 + 1] = scSeg[idx0 * 2 + 1] * (1.f - frac) + scSeg[idx1 * 2 + 1] * frac;
-                                }
+                                resampleLinearStereo(trackScBuf.data(), scSeg.constData(), srcN,
+                                                     nFrames, srcPhase, rate, 1.0f, 1.0f);
                             }
                             ad->feedSidechain(trackScBuf.data(), nFrames, 2, SAMPLE_RATE);
                         } else {
@@ -760,26 +786,20 @@ void AudioEngine::playbackMix(float *out, int nFrames)
         const qint64 ctrlFrames = m_trackModel->trackFrameCount(ctrlIdx);
 
         if (ctrlFrames > 0 && startFrame < ctrlFrames) {
+            // Buffer temporal para el sidechain
             thread_local QVector<float> scBuf;
             if (scBuf.size() < nFrames * 2) scBuf.resize(nFrames * 2);
             std::memset(scBuf.data(), 0, sizeof(float) * nFrames * 2);
 
-            if (qFuzzyCompare(rate, 1.0f)) {
+            if (unityRate) {
                 m_trackModel->readMixSegment(ctrlIdx, startFrame, nFrames, scBuf.data());
             } else {
-                const int srcN = int(sourceAdvance) + 2;
+                const int srcN = srcFramesNeeded;
                 thread_local QVector<float> scSeg;
                 if (scSeg.size() < srcN * 2) scSeg.resize(srcN * 2);
                 m_trackModel->readMixSegment(ctrlIdx, startFrame, srcN, scSeg.data());
-                for (int f = 0; f < nFrames; ++f) {
-                    const double srcPos = double(f) * rate;
-                    const qint64 idx0 = qint64(srcPos);
-                    if (idx0 >= srcN - 1) break;
-                    const qint64 idx1 = idx0 + 1;
-                    const float frac = float(srcPos - idx0);
-                    scBuf[f * 2 + 0] = scSeg[idx0 * 2 + 0] * (1.f - frac) + scSeg[idx1 * 2 + 0] * frac;
-                    scBuf[f * 2 + 1] = scSeg[idx0 * 2 + 1] * (1.f - frac) + scSeg[idx1 * 2 + 1] * frac;
-                }
+                resampleLinearStereo(scBuf.data(), scSeg.constData(), srcN,
+                                     nFrames, srcPhase, rate, 1.0f, 1.0f);
             }
 
             m_autoDuck->feedSidechain(scBuf.data(), nFrames, 2, SAMPLE_RATE);
@@ -796,8 +816,9 @@ void AudioEngine::playbackMix(float *out, int nFrames)
                 if (tgtBuf.size() < nFrames * 2) tgtBuf.resize(nFrames * 2);
                 std::memset(tgtBuf.data(), 0, sizeof(float) * nFrames * 2);
 
+                // Leer audio de la pista target con readMixSegment
                 thread_local QVector<float> tgtSegBuf;
-                if (qFuzzyCompare(rate, 1.0f)) {
+                if (unityRate) {
                     if (tgtSegBuf.size() < nFrames * 2) tgtSegBuf.resize(nFrames * 2);
                     m_trackModel->readMixSegment(tgtIdx, startFrame, nFrames, tgtSegBuf.data());
                     for (int f = 0; f < nFrames; ++f) {
@@ -805,29 +826,24 @@ void AudioEngine::playbackMix(float *out, int nFrames)
                         tgtBuf[f * 2 + 1] = tgtSegBuf[f * 2 + 1] * tgtGain * tgtGainR;
                     }
                 } else {
-                    const int srcN = int(sourceAdvance) + 2;
+                    const int srcN = srcFramesNeeded;
                     if (tgtSegBuf.size() < srcN * 2) tgtSegBuf.resize(srcN * 2);
                     m_trackModel->readMixSegment(tgtIdx, startFrame, srcN, tgtSegBuf.data());
-                    for (int f = 0; f < nFrames; ++f) {
-                        const double srcPos = double(f) * rate;
-                        const qint64 idx0 = qint64(srcPos);
-                        if (idx0 >= srcN - 1) break;
-                        const qint64 idx1 = idx0 + 1;
-                        const float frac = float(srcPos - idx0);
-                        const float l = tgtSegBuf[idx0 * 2 + 0] * (1.f - frac) + tgtSegBuf[idx1 * 2 + 0] * frac;
-                        const float r = tgtSegBuf[idx0 * 2 + 1] * (1.f - frac) + tgtSegBuf[idx1 * 2 + 1] * frac;
-                        tgtBuf[f * 2 + 0] = l * tgtGain * tgtGainL;
-                        tgtBuf[f * 2 + 1] = r * tgtGain * tgtGainR;
-                    }
+                    resampleLinearStereo(tgtBuf.data(), tgtSegBuf.constData(), srcN,
+                                         nFrames, srcPhase, rate,
+                                         tgtGain * tgtGainL, tgtGain * tgtGainR);
                 }
 
+                // Restar contribución original de la pista objetivo del bus
                 for (int f = 0; f < nFrames; ++f) {
                     out[f * 2 + 0] -= tgtBuf[f * 2 + 0];
                     out[f * 2 + 1] -= tgtBuf[f * 2 + 1];
                 }
 
+                // Aplicar duck al buffer de la pista objetivo
                 m_autoDuck->processDuck(tgtBuf.data(), nFrames, 2, SAMPLE_RATE);
 
+                // Sumar de nuevo la pista objetivo duckeada
                 for (int f = 0; f < nFrames; ++f) {
                     out[f * 2 + 0] += tgtBuf[f * 2 + 0];
                     out[f * 2 + 1] += tgtBuf[f * 2 + 1];
@@ -840,19 +856,31 @@ void AudioEngine::playbackMix(float *out, int nFrames)
     // Avanzar playhead con posible wrap por loop.
     // Con rate > 1 consumimos más frames del source por cada bloque de output.
     qint64 newPlayhead;
-    if (m_state == State::Playing || m_state == State::Recording) {
+    bool loopWrapped = false;
+    if (state == State::Playing || state == State::Recording) {
         qint64 current = m_playheadFrame.load(std::memory_order_relaxed);
         qint64 loopStart = m_loopStartFrame.load(std::memory_order_relaxed);
         qint64 loopEnd = m_loopEndFrame.load(std::memory_order_relaxed);
         while (true) {
             qint64 target = current + sourceAdvance;
-            if (m_state == State::Playing && loopEnd > loopStart && target >= loopEnd) {
+            loopWrapped = false;
+            if (state == State::Playing && loopEnd > loopStart && target >= loopEnd) {
                 target = loopStart;
+                loopWrapped = true;
             }
             if (m_playheadFrame.compare_exchange_weak(current, target, std::memory_order_relaxed)) {
                 newPlayhead = target;
                 break;
             }
+        }
+        // Guardar la fase fraccionaria para el siguiente bloque (solo si el
+        // avance fue continuo; un salto de loop empieza en fase 0).
+        if (!unityRate && !loopWrapped && current == startFrame) {
+            m_rtSrcPhase = exactAdvance - double(sourceAdvance);
+            m_rtPhaseHead = newPlayhead;
+        } else {
+            m_rtSrcPhase = 0.0;
+            m_rtPhaseHead = -1;
         }
         m_mixStartFrame.store(startFrame, std::memory_order_relaxed);
         m_mixEndFrame.store(newPlayhead, std::memory_order_relaxed);
@@ -883,11 +911,11 @@ void AudioEngine::playbackMix(float *out, int nFrames)
         if (ar > peakR) peakR = ar;
     }
 
-    if (peakL > m_peakAccumL) m_peakAccumL = peakL;
-    if (peakR > m_peakAccumR) m_peakAccumR = peakR;
-    m_peakAccumValid = true;
+    atomicMaxFloat(m_peakAccumL, peakL);
+    atomicMaxFloat(m_peakAccumR, peakR);
+    m_peakAccumValid.store(true, std::memory_order_relaxed);
 
-    if (m_state == State::Playing && newPlayhead >= maxFrameSeen && maxFrameSeen > 0) {
+    if (state == State::Playing && newPlayhead >= maxFrameSeen && maxFrameSeen > 0) {
         QMetaObject::invokeMethod(this, "stop", Qt::QueuedConnection);
     }
 }
@@ -905,7 +933,8 @@ void AudioEngine::onUpdateTimer()
             const qint64 cbNs   = m_mixCallbackNs.load(std::memory_order_relaxed);
             if (endF > startF && cbNs > 0) {
                 const double elapsedSec = std::max(0.0, double(steadyClockNs() - cbNs) * 1e-9);
-                const double advanceFrames = elapsedSec * SAMPLE_RATE * double(m_playbackRate);
+                const double advanceFrames = elapsedSec * SAMPLE_RATE
+                    * double(m_playbackRate.load(std::memory_order_relaxed));
                 const double interpFrame = std::min(double(endF), double(startF) + advanceFrames);
                 m_currentTime = interpFrame / SAMPLE_RATE;
             } else {
@@ -922,15 +951,12 @@ void AudioEngine::onUpdateTimer()
     if (m_state == State::Recording)
         emit samplesRecordedChanged();
 
-    if (m_peakAccumValid) {
-        const float peakL = m_peakAccumL;
-        const float peakR = m_peakAccumR;
+    if (m_peakAccumValid.exchange(false, std::memory_order_relaxed)) {
+        const float peakL = m_peakAccumL.exchange(0.0f, std::memory_order_relaxed);
+        const float peakR = m_peakAccumR.exchange(0.0f, std::memory_order_relaxed);
         // Smoothed peak: sube instantáneamente, baja suavemente (como las pistas)
         m_masterLeftLevel  = (peakL > m_masterLeftLevel)  ? peakL : (m_masterLeftLevel * 0.85f + peakL * 0.15f);
         m_masterRightLevel = (peakR > m_masterRightLevel) ? peakR : (m_masterRightLevel * 0.85f + peakR * 0.15f);
-        m_peakAccumL = 0.0f;
-        m_peakAccumR = 0.0f;
-        m_peakAccumValid = false;
     } else {
         m_masterLeftLevel  *= 0.85f;
         m_masterRightLevel *= 0.85f;

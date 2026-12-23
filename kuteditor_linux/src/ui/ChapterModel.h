@@ -7,6 +7,7 @@
 #include <QUrl>
 #include <QVector>
 #include <algorithm>
+#include <cmath>
 
 #include "TrackModel.h"
 
@@ -126,6 +127,9 @@ public:
         beginInsertRows({}, pos, pos);
         m_chapters.insert(pos, ch);
         endInsertRows();
+        // El endTime del capítulo anterior pasa a ser el inicio del nuevo.
+        if (pos > 0)
+            emit dataChanged(index(pos - 1), index(pos - 1), {EndTimeRole, EndSecRole});
         emit countChanged();
     }
 
@@ -139,6 +143,9 @@ public:
         beginRemoveRows({}, idx, idx);
         m_chapters.removeAt(idx);
         endRemoveRows();
+        // El capítulo anterior hereda el endTime del eliminado.
+        if (idx > 0)
+            emit dataChanged(index(idx - 1), index(idx - 1), {EndTimeRole, EndSecRole});
         emit countChanged();
     }
 
@@ -178,6 +185,12 @@ public:
     Q_INVOKABLE double chapterStartSec(int idx) const {
         if (idx < 0 || idx >= m_chapters.size()) return 0;
         return m_chapters[idx].startMs / 1000.0;
+    }
+
+    /// Inicio exacto en milisegundos (sin redondeo vía double).
+    Q_INVOKABLE qint64 chapterStartMs(int idx) const {
+        if (idx < 0 || idx >= m_chapters.size()) return -1;
+        return m_chapters[idx].startMs;
     }
 
     Q_INVOKABLE QString chapterTitle(int idx) const {
@@ -283,7 +296,7 @@ public:
         for (const auto &v : arr) {
             const QJsonObject obj = v.toObject();
             Chapter ch;
-            ch.startMs = qint64(obj["startTime"].toDouble() * 1000.0);
+            ch.startMs = std::llround(obj["startTime"].toDouble() * 1000.0);
             ch.title = obj["title"].toString();
             if (obj.contains("url"))
                 ch.link = QUrl(obj["url"].toString());

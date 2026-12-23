@@ -99,7 +99,7 @@ public:
         const float duckLin = dbToLin(m_duckAmountDb);
         const float attackCoeff  = std::exp(-1.0f / (m_innerFadeDownMs * 0.001f * sampleRate));
         const float releaseCoeff = std::exp(-1.0f / (m_innerFadeUpMs   * 0.001f * sampleRate));
-        float maxGR = 0.0f;
+        float minGain = 1.0f;   // medidor: mínimo lineal, a dB una vez por bloque
 
         for (int f = 0; f < nFrames; ++f) {
             float targetGain = m_scActive ? duckLin : 1.0f;
@@ -114,11 +114,10 @@ public:
             for (int ch = 0; ch < channels; ++ch)
                 targetBuffer[f * channels + ch] *= m_duckGain;
 
-            if (m_duckGain < 0.99f) {
-                const float grDb = linToDb(m_duckGain);
-                if (grDb < maxGR) maxGR = grDb;
-            }
+            if (m_duckGain < minGain) minGain = m_duckGain;
         }
+
+        const float maxGR = (minGain < 0.99f) ? linToDb(minGain) : 0.0f;
 
         m_gr = 0.7f * m_gr + 0.3f * maxGR;
     }

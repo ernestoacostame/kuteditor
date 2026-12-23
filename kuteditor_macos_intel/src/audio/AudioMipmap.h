@@ -1,5 +1,6 @@
 #pragma once
 #include <atomic>
+#include <memory>
 
 #include <QObject>
 #include <QFile>
@@ -31,6 +32,8 @@ struct AudioPeak {
 class AudioMipmap : public QObject {
     Q_OBJECT
 public:
+    /// Objeto dueño de los datos externos (loadExternal), o nullptr.
+    const void *externalOwner() const { QMutexLocker l(&m_mutex); return m_extOwner.get(); }
     explicit AudioMipmap(QObject *parent = nullptr);
     ~AudioMipmap() override;
 
@@ -55,6 +58,13 @@ public:
      * Load from an in-memory vector (for recordings or small clips).
      */
     bool loadFromVector(const QVector<float> &samples, int channels, int sampleRate);
+
+    /**
+     * Calcula el mipmap sobre datos que ya viven en otro sitio (p. ej. un mmap) SIN copiarlos.
+     * `owner` mantiene vivo el buffer mientras exista el mipmap.
+     */
+    bool loadExternal(const float *data, qint64 floatCount, int channels, int sampleRate,
+                      std::shared_ptr<void> owner);
 
     /**
      * Append samples to the in-memory vector and incrementally update mipmaps.
@@ -111,6 +121,8 @@ private:
     qint64 m_dataOffset = 0; // Skip WAV headers
 
     QVector<float> m_samples; // RAM fallback
+    const float *m_extData = nullptr;      // datos externos (mmap) sin copia
+    std::shared_ptr<void> m_extOwner;
 
     int m_channels = 1;
     int m_sampleRate = 48000;

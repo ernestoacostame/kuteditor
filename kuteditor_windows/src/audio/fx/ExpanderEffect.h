@@ -42,7 +42,11 @@ public:
         const float threshLin = dbToLin(m_thresholdDb);
         const float attackCoeff  = std::exp(-1.0f / (m_attackMs  * 0.001f * sampleRate));
         const float releaseCoeff = std::exp(-1.0f / (m_releaseMs * 0.001f * sampleRate));
-        float maxGR = 0.0f;
+        // underDb = 20·log10(T/env); extra = underDb·(ratio-1)/ratio
+        //   gr = 10^(-extra/20) = (env/T)^((ratio-1)/ratio)  → un pow()
+        const float slope = (m_ratio - 1.0f) / m_ratio;
+        const float invThresh = 1.0f / threshLin;
+        float minGr = 1.0f;   // medidor: mínimo lineal, a dB una vez por bloque
 
         for (int f = 0; f < nFrames; ++f) {
             float &l = buffer[f * channels + 0];
@@ -57,22 +61,16 @@ public:
 
             // Expansion: actúa por DEBAJO del threshold (inverso del compresor)
             float gr = 1.0f;
-            if (m_envelope < threshLin && m_envelope > 1e-8f) {
-                // Cuántos dB por debajo del threshold
-                const float underDb = 20.0f * std::log10(threshLin / m_envelope);
-                // Expandir: amplificar la diferencia por (ratio-1)
-                const float extraReductionDb = underDb * (m_ratio - 1.0f) / m_ratio;
-                gr = std::pow(10.0f, -extraReductionDb / 20.0f);
-            }
+            if (m_envelope < threshLin && m_envelope > 1e-8f)
+                gr = std::pow(m_envelope * invThresh, slope);
 
             l *= gr;
             if (channels > 1) r *= gr;
 
-            if (gr < 1.0f) {
-                const float grDb = 20.0f * std::log10(gr);
-                if (grDb < maxGR) maxGR = grDb;
-            }
+            if (gr < minGr) minGr = gr;
         }
+
+        const float maxGR = (minGr < 1.0f) ? 20.0f * std::log10(minGr) : 0.0f;
 
         m_gr = 0.7f * m_gr + 0.3f * maxGR;
     }

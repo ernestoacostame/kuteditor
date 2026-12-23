@@ -54,7 +54,11 @@ public:
         // Attack muy rápido para sibilantes (0.1ms)
         const float attackCoeff  = std::exp(-1.0f / (0.0001f * sampleRate));
         const float releaseCoeff = std::exp(-1.0f / (m_releaseMs * 0.001f * sampleRate));
-        float maxGR = 0.0f;
+        // gr = (env/T)^(1/ratio - 1): un único pow() por muestra (ver compresor)
+        const float slope = 1.0f / m_ratio - 1.0f;
+        const float invThresh = 1.0f / threshLin;
+        const int nCh = std::min(channels, 2);
+        float minGr = 1.0f;   // medidor: mínimo lineal, a dB una vez por bloque
 
         for (int f = 0; f < nFrames; ++f) {
             // Sidechain: bandpass de la señal mono (promedio L+R)
@@ -76,22 +80,17 @@ public:
 
             // Gain reduction
             float gr = 1.0f;
-            if (m_envelope > threshLin && m_envelope > 1e-8f) {
-                const float overDb = 20.0f * std::log10(m_envelope / threshLin);
-                const float targetDb = overDb / m_ratio;
-                const float reductionDb = overDb - targetDb;
-                gr = std::pow(10.0f, -reductionDb / 20.0f);
-            }
+            if (m_envelope > threshLin && m_envelope > 1e-8f)
+                gr = std::pow(m_envelope * invThresh, slope);
 
             // Aplicar al fullband
-            for (int ch = 0; ch < std::min(channels, 2); ++ch)
+            for (int ch = 0; ch < nCh; ++ch)
                 buffer[f * channels + ch] *= gr;
 
-            if (gr < 1.0f) {
-                const float grDb = 20.0f * std::log10(gr);
-                if (grDb < maxGR) maxGR = grDb;
-            }
+            if (gr < minGr) minGr = gr;
         }
+
+        const float maxGR = (minGr < 1.0f) ? 20.0f * std::log10(minGr) : 0.0f;
 
         m_gr = 0.7f * m_gr + 0.3f * maxGR;
     }

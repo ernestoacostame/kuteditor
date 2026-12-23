@@ -1140,12 +1140,25 @@ Rectangle {
                     id: clipsModel
                 }
 
+                // Emitida tras actualizar clipsModel: los delegates (que ahora
+                // se reutilizan) resincronizan su estado local imperativo.
+                signal clipsRefreshed()
+
+                // Actualiza las filas EN SITIO (set/append/remove) en vez de
+                // clear()+append: antes cada clipsChanged (gain, fades, nodo de
+                // envolvente...) destruía y recreaba todos los delegates de la
+                // pista con su WaveformItem, Canvas y Repeaters.
                 function refreshClips() {
                     const rawClips = TrackModel.clipsOf(trackRoot.trackIndex)
-                    clipsModel.clear()
+                    while (clipsModel.count > rawClips.length)
+                        clipsModel.remove(clipsModel.count - 1)
                     for (var i = 0; i < rawClips.length; ++i) {
-                        clipsModel.append(rawClips[i])
+                        if (i < clipsModel.count)
+                            clipsModel.set(i, rawClips[i])
+                        else
+                            clipsModel.append(rawClips[i])
                     }
+                    clipsRefreshed()
                 }
 
                 Component.onCompleted: refreshClips()
@@ -1153,6 +1166,12 @@ Rectangle {
                 Connections {
                     target: TrackModel
                     function onClipsChanged(idx) {
+                        if (idx === trackRoot.trackIndex) clipsContainer.refreshClips()
+                    }
+                    // setClipGain / setClipMuted (también desde undo/redo) solo
+                    // emiten clipGainChanged: refrescar la fila para que gain y
+                    // mute no queden obsoletos en el modelo ni en el delegate.
+                    function onClipGainChanged(idx, cIdx) {
                         if (idx === trackRoot.trackIndex) clipsContainer.refreshClips()
                     }
                 }
@@ -1260,6 +1279,28 @@ Rectangle {
                             }
                         }
                         Component.onCompleted: refreshLiveLength()
+
+                        // Los delegates se reutilizan entre refrescos (filas
+                        // actualizadas en sitio): todo estado local asignado
+                        // imperativamente debe volver a leerse del modelo, o
+                        // tras undo/redo quedarían gain/trim/mute obsoletos.
+                        function resyncFromModel() {
+                            if (!modelData) return
+                            _liveGain = modelData.gain !== undefined ? modelData.gain : 1.0
+                            _liveMuted = modelData.muted || false
+                            _trimLeftOffset = 0
+                            _trimRightOffset = 0
+                            dragNodeIndex = -1
+                            // onClipTrimmed asigna x directamente: restaurar el binding.
+                            x = Qt.binding(function() { return clipRect.computeX() })
+                            refreshLiveLength()
+                            waveCanvas.buildEnvelope()
+                            envelopeCanvas.requestPaint()
+                        }
+                        Connections {
+                            target: clipsContainer
+                            function onClipsRefreshed() { clipRect.resyncFromModel() }
+                        }
 
                         // Limpieza: si el Repeater destruye este delegate
                         // (porque clipsChanged refresca la lista), el ghost
@@ -1369,13 +1410,14 @@ Rectangle {
                         // una transición animada de opacidad causa un glitch
                         // visual de "crecimiento" del clip.
 
-                        x: {
+                        function computeX() {
                             const totalFrames = clipArea.displayDuration * clipSampleRate
                             const baseX = totalFrames > 0
                                 ? (clipStartFrame / totalFrames) * timelineInner.width
                                 : 0
                             return baseX + _trimLeftOffset
                         }
+                        x: computeX()
                         y: 0
                         width: {
                             const totalFrames = clipArea.displayDuration * clipSampleRate
@@ -1833,15 +1875,9 @@ Rectangle {
                                 function onDragNodeGainChanged() { waveCanvas.buildEnvelope() }
                             }
 
-                            Connections {
-                                target: TrackModel
-                                function onClipsChanged(idx) {
-                                    if (idx === trackRoot.trackIndex) {
-                                        waveCanvas.buildEnvelope()
-                                    }
-                                }
-                            }
-
+                            // El refresco de la envolvente tras clipsChanged lo hace
+                            // clipRect.resyncFromModel() (después de actualizar la
+                            // fila, así nunca lee datos obsoletos).
                             Component.onCompleted: buildEnvelope()
                         }
 

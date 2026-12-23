@@ -7,6 +7,7 @@
 #include <QSet>
 #include <limits>
 #include <QJSValue>
+#include <QJsonObject>
 
 static QVector<int> parseTracks(const QVariant &trackVal, int maxTracks) {
   QVector<int> tracks;
@@ -38,6 +39,44 @@ static QVector<int> parseTracks(const QVariant &trackVal, int maxTracks) {
     }
   }
   return tracks;
+}
+
+// Snapshot exacto de audio + gain de pista para deshacer operaciones
+// destructivas (normalizar / nivelar). Invertir el factor no es exacto: el
+// bake recorta picos y pierde el fader original del usuario.
+namespace {
+struct TrackAudioSnap {
+  int track = -1;
+  QVariant audio;
+  float gain = 1.0f;
+};
+}
+
+static QVector<TrackAudioSnap> snapTracks(TrackModel *m, const QVector<int> &tracks) {
+  QVector<TrackAudioSnap> out;
+  QSet<int> seen;
+  for (int t : tracks) {
+    if (t < 0 || t >= m->count() || seen.contains(t))
+      continue;
+    seen.insert(t);
+    TrackAudioSnap s;
+    s.track = t;
+    s.audio = m->saveTrackAudioState(t);
+    s.gain = m->getTrackData(t).value("gain", 1.0f).toFloat();
+    out.append(s);
+  }
+  return out;
+}
+
+static void restoreTracks(TrackModel *m, const QVector<TrackAudioSnap> &snaps) {
+  if (!m)
+    return;
+  for (const auto &s : snaps) {
+    if (s.track < 0 || s.track >= m->count())
+      continue;
+    m->restoreTrackAudioState(s.track, s.audio);
+    m->updateGain(s.track, s.gain);
+  }
 }
 
 UndoManager::UndoManager(QObject *parent) : QObject(parent) {
@@ -371,10 +410,19 @@ void UndoManager::moveClips(int srcTrackIndex, const QVariantList &clipIndices,
 //  Metadatos de pista
 // ============================================================================
 
-// IDs para merging. Usamos 100+trackIndex para rename, 200+trackIndex para
-// gain. Ajustar a rangos que no choquen con otros comandos.
-static int renameMergeId(int idx) { return 100 + idx; }
-static int gainMergeId(int idx) { return 200 + idx; }
+// IDs para merging: uno por TIPO de operación. El objetivo concreto
+// (pista/clip/nodo) va en la mergeKey de LambdaCommand, que también debe
+// coincidir para fusionar (evita colisiones entre índices grandes).
+enum : int {
+  kMergeRename = 100,
+  kMergeGain = 200,
+  kMergeFades = 300,
+  kMergeClipGain = 400,
+  kMergeEnvNode = 500,
+  kMergePan = 600,
+};
+static int renameMergeId(int) { return kMergeRename; }
+static int gainMergeId(int) { return kMergeGain; }
 
 void UndoManager::renameTrack(int trackIndex, const QString &newName) {
   if (!m_trackModel)
@@ -396,7 +444,8 @@ void UndoManager::renameTrack(int trackIndex, const QString &newName) {
   };
 
   m_stack.push(new LambdaCommand(tr("Renombrar pista"), doRedo, doUndo,
-                                 renameMergeId(trackIndex)));
+                                 renameMergeId(trackIndex),
+                                 QStringLiteral("rename:%1").arg(trackIndex)));
 }
 
 void UndoManager::setGain(int trackIndex, float newGain) {
@@ -419,7 +468,8 @@ void UndoManager::setGain(int trackIndex, float newGain) {
   };
 
   m_stack.push(new LambdaCommand(tr("Cambiar volumen"), doRedo, doUndo,
-                                 gainMergeId(trackIndex)));
+                                 gainMergeId(trackIndex),
+                                 QStringLiteral("gain:%1").arg(trackIndex)));
 }
 
 void UndoManager::setPan(int trackIndex, float newPan) {
@@ -440,7 +490,8 @@ void UndoManager::setPan(int trackIndex, float newPan) {
 
   // Merge ID único para pan de cada pista (offset para no colisionar con gain)
   m_stack.push(new LambdaCommand(tr("Cambiar panorama"), doRedo, doUndo,
-                                 5000 + trackIndex));
+                                 kMergePan,
+                                 QStringLiteral("pan:%1").arg(trackIndex)));
 }
 
 void UndoManager::moveTrack(int from, int to) {
@@ -525,12 +576,19 @@ void UndoManager::removeTrack(int trackIndex) {
   const QVariant audioState = m_trackModel->saveTrackAudioState(trackIndex);
   const QString name = trackData.value("name").toString();
   const QColor color = trackData.value("color").value<QColor>();
+  const bool wasMuted = trackData.value("muted", false).toBool();
+  const bool wasSolo = trackData.value("solo", false).toBool();
+  // Ajustes de la cadena FX (la pista eliminada libera su TrackFxChain).
+  QJsonObject fxState;
+  if (TrackFxChain *fx = m_trackModel->trackFxChainIfExists(trackIndex))
+    fxState = fx->toJson();
 
   auto doRedo = [this, trackIndex]() {
     if (m_trackModel && trackIndex < m_trackModel->count())
       m_trackModel->removeTrack(trackIndex);
   };
-  auto doUndo = [this, trackIndex, name, color, trackData, audioState]() {
+  auto doUndo = [this, trackIndex, name, color, trackData, audioState,
+                 wasMuted, wasSolo, fxState]() {
     if (!m_trackModel)
       return;
     // Reinsertar la pista en la posición original
@@ -549,6 +607,16 @@ void UndoManager::removeTrack(int trackIndex) {
       m_trackModel->updateGain(trackIndex, trackData["gain"].toFloat());
     if (trackData.contains("pan"))
       m_trackModel->updatePan(trackIndex, trackData["pan"].toFloat());
+    // insertTrackAt crea la pista sin mute/solo: restaurar el estado previo.
+    const QVariantMap now = m_trackModel->getTrackData(trackIndex);
+    if (now.value("muted", false).toBool() != wasMuted)
+      m_trackModel->toggleMute(trackIndex);
+    if (now.value("solo", false).toBool() != wasSolo)
+      m_trackModel->toggleSolo(trackIndex);
+    if (!fxState.isEmpty()) {
+      if (TrackFxChain *fx = m_trackModel->trackFxChain(trackIndex))
+        fx->fromJson(fxState);
+    }
     // Restaurar audio (samples, clips, peaks)
     m_trackModel->restoreTrackAudioState(trackIndex, audioState);
   };
@@ -594,18 +662,15 @@ void UndoManager::autoLevelAllTracks(double targetDb) {
       m_trackModel->bakeGainIntoSamples(i); // deja gain=1 y aplica a samples
     }
   };
-  auto doUndo = [this, factors]() {
-    if (!m_trackModel)
-      return;
-    for (int i = 0; i < factors.size() && i < m_trackModel->count(); ++i) {
-      if (std::abs(factors[i] - 1.0f) < 1e-6f)
-        continue;
-      // Aplicar el factor inverso para restaurar los samples
-      const float inv = 1.0f / factors[i];
-      m_trackModel->updateGain(i, inv);
-      m_trackModel->bakeGainIntoSamples(i);
-    }
-  };
+  QVector<int> affected;
+  for (int i = 0; i < n; ++i)
+    if (std::abs(factors[i] - 1.0f) >= 1e-6f)
+      affected.append(i);
+  if (affected.isEmpty())
+    return;
+  adjustUndoLimit();
+  const QVector<TrackAudioSnap> before = snapTracks(m_trackModel, affected);
+  auto doUndo = [this, before]() { restoreTracks(m_trackModel, before); };
 
   m_stack.push(new LambdaCommand(tr("Nivelar pistas"), doRedo, doUndo));
 }
@@ -636,8 +701,8 @@ void UndoManager::setClipFades(int trackIndex, int clipIndex, double fadeInSec,
 
   // ID de merge basado en trackIndex/clipIndex: así arrastrar un handle
   // varios veces seguidas se colapsa a un solo item de undo.
-  const int mergeId = 300 + trackIndex * 1000 + clipIndex;
-  m_stack.push(new LambdaCommand(tr("Cambiar fades"), doRedo, doUndo, mergeId));
+  m_stack.push(new LambdaCommand(tr("Cambiar fades"), doRedo, doUndo, kMergeFades,
+                                 QStringLiteral("fades:%1:%2").arg(trackIndex).arg(clipIndex)));
 }
 
 void UndoManager::setClipGain(int trackIndex, int clipIndex, float gain) {
@@ -663,9 +728,9 @@ void UndoManager::setClipGain(int trackIndex, int clipIndex, float gain) {
   };
 
   // ID de merge basado en track/clip para que arrastrar el slider agrupe undos.
-  const int mergeId = 400 + trackIndex * 1000 + clipIndex;
   m_stack.push(
-      new LambdaCommand(tr("Ganancia de clip"), doRedo, doUndo, mergeId));
+      new LambdaCommand(tr("Ganancia de clip"), doRedo, doUndo, kMergeClipGain,
+                        QStringLiteral("clipGain:%1:%2").arg(trackIndex).arg(clipIndex)));
 }
 
 void UndoManager::addEnvelopeNode(int trackIndex, int clipIndex, double timeSec,
@@ -758,9 +823,9 @@ void UndoManager::setEnvelopeNode(int trackIndex, int clipIndex, int nodeIndex,
     m_trackModel->setClipFades(trackIndex, clipIndex, fadeInBefore, fadeOutBefore);
   };
 
-  const int mergeId = 500 + trackIndex * 10000 + clipIndex * 100 + nodeIndex;
   m_stack.push(
-      new LambdaCommand(tr("Modificar envolvente"), doRedo, doUndo, mergeId));
+      new LambdaCommand(tr("Modificar envolvente"), doRedo, doUndo, kMergeEnvNode,
+                        QStringLiteral("envNode:%1:%2:%3").arg(trackIndex).arg(clipIndex).arg(nodeIndex)));
 }
 
 void UndoManager::clearClipEnvelope(int trackIndex, int clipIndex) {
@@ -1063,13 +1128,9 @@ void UndoManager::normalizeTrack(int trackIndex, double targetDb) {
     m_trackModel->updateGain(trackIndex, curGain * factor);
     m_trackModel->bakeGainIntoSamples(trackIndex);
   };
-  auto doUndo = [this, trackIndex, factor]() {
-    if (!m_trackModel)
-      return;
-    const float inv = 1.0f / factor;
-    m_trackModel->updateGain(trackIndex, inv);
-    m_trackModel->bakeGainIntoSamples(trackIndex);
-  };
+  adjustUndoLimit();
+  const QVector<TrackAudioSnap> before = snapTracks(m_trackModel, {trackIndex});
+  auto doUndo = [this, before]() { restoreTracks(m_trackModel, before); };
 
   m_stack.push(new LambdaCommand(tr("Normalizar pista"), doRedo, doUndo));
 }
@@ -1089,11 +1150,9 @@ void UndoManager::normalizeClipPeak(int trackIndex, int clipIndex, double target
       m_trackModel->bakeClipGain(trackIndex, clipIndex, factor);
     }
   };
-  auto doUndo = [this, trackIndex, clipIndex, factor]() {
-    if (m_trackModel) {
-      m_trackModel->bakeClipGain(trackIndex, clipIndex, 1.0f / factor);
-    }
-  };
+  adjustUndoLimit();
+  const QVector<TrackAudioSnap> before = snapTracks(m_trackModel, {trackIndex});
+  auto doUndo = [this, before]() { restoreTracks(m_trackModel, before); };
 
   m_stack.push(new LambdaCommand(tr("Normalizar clip a pico"), doRedo, doUndo));
 }
@@ -1121,13 +1180,9 @@ void UndoManager::normalizeTrackPeak(int trackIndex, double targetDb) {
       m_trackModel->bakeClipGain(trackIndex, c, factor);
     }
   };
-  auto doUndo = [this, trackIndex, factor]() {
-    if (!m_trackModel) return;
-    const int count = m_trackModel->clipsOf(trackIndex).size();
-    for (int c = 0; c < count; ++c) {
-      m_trackModel->bakeClipGain(trackIndex, c, 1.0f / factor);
-    }
-  };
+  adjustUndoLimit();
+  const QVector<TrackAudioSnap> before = snapTracks(m_trackModel, {trackIndex});
+  auto doUndo = [this, before]() { restoreTracks(m_trackModel, before); };
 
   m_stack.push(new LambdaCommand(tr("Normalizar pista a pico"), doRedo, doUndo));
 }
@@ -1174,12 +1229,12 @@ void UndoManager::dynamicNormalizeAllTracks(double targetLufs) {
       emit dynNormClipApplied(ci.track, ci.clip, db);
     }
   };
-  auto doUndo = [this, allClips]() {
-    if (!m_trackModel) return;
-    for (const auto &ci : allClips) {
-      m_trackModel->bakeClipGain(ci.track, ci.clip, 1.0f / ci.factor);
-    }
-  };
+  QVector<int> affected;
+  for (const auto &ci : allClips)
+    affected.append(ci.track);
+  adjustUndoLimit();
+  const QVector<TrackAudioSnap> before = snapTracks(m_trackModel, affected);
+  auto doUndo = [this, before]() { restoreTracks(m_trackModel, before); };
 
   m_stack.push(new LambdaCommand(tr("Normalización dinámica"), doRedo, doUndo));
 }
@@ -1219,12 +1274,9 @@ void UndoManager::dynamicNormalizeTrack(int trackIndex, double targetLufs) {
       emit dynNormClipApplied(ti, ci.clip, db);
     }
   };
-  auto doUndo = [this, ti, normClips]() {
-    if (!m_trackModel) return;
-    for (const auto &ci : normClips) {
-      m_trackModel->bakeClipGain(ti, ci.clip, 1.0f / ci.factor);
-    }
-  };
+  adjustUndoLimit();
+  const QVector<TrackAudioSnap> before = snapTracks(m_trackModel, {ti});
+  auto doUndo = [this, before]() { restoreTracks(m_trackModel, before); };
 
   m_stack.push(new LambdaCommand(tr("Normalización dinámica"), doRedo, doUndo));
 }
@@ -1267,12 +1319,12 @@ void UndoManager::dynamicNormalizeTracks(const QVariantList &tracks, double targ
       emit dynNormClipApplied(ci.track, ci.clip, db);
     }
   };
-  auto doUndo = [this, allClips]() {
-    if (!m_trackModel) return;
-    for (const auto &ci : allClips) {
-      m_trackModel->bakeClipGain(ci.track, ci.clip, 1.0f / ci.factor);
-    }
-  };
+  QVector<int> affected;
+  for (const auto &ci : allClips)
+    affected.append(ci.track);
+  adjustUndoLimit();
+  const QVector<TrackAudioSnap> before = snapTracks(m_trackModel, affected);
+  auto doUndo = [this, before]() { restoreTracks(m_trackModel, before); };
 
   m_stack.push(new LambdaCommand(tr("Normalización dinámica"), doRedo, doUndo));
 }
@@ -1302,10 +1354,9 @@ void UndoManager::dynamicNormalizeClip(int trackIndex, int clipIndex, double tar
     const double db = 20.0 * std::log10(std::max(double(factor), 1e-8));
     emit dynNormClipApplied(trackIndex, clipIndex, db);
   };
-  auto doUndo = [this, trackIndex, clipIndex, factor]() {
-    if (!m_trackModel) return;
-    m_trackModel->bakeClipGain(trackIndex, clipIndex, 1.0f / factor);
-  };
+  adjustUndoLimit();
+  const QVector<TrackAudioSnap> before = snapTracks(m_trackModel, {trackIndex});
+  auto doUndo = [this, before]() { restoreTracks(m_trackModel, before); };
 
   m_stack.push(new LambdaCommand(tr("Normalización dinámica de clip"), doRedo, doUndo));
 }
@@ -1450,8 +1501,7 @@ void UndoManager::addChapterAtSec(double sec, const QString &title) {
         if (!m_chapterModel) return;
         // Buscar el capítulo con ese startMs y eliminarlo
         for (int i = 0; i < m_chapterModel->count(); ++i) {
-            if (m_chapterModel->chapterStartSec(i) * 1000.0 >= ms - 1
-             && m_chapterModel->chapterStartSec(i) * 1000.0 <= ms + 1) {
+            if (m_chapterModel->chapterStartMs(i) == ms) {
                 m_chapterModel->removeChapter(i);
                 return;
             }
@@ -1462,14 +1512,14 @@ void UndoManager::addChapterAtSec(double sec, const QString &title) {
 
 void UndoManager::removeChapter(int idx) {
     if (!m_chapterModel || idx < 0 || idx >= m_chapterModel->count()) return;
-    const qint64 ms = qint64(m_chapterModel->chapterStartSec(idx) * 1000.0);
+    const qint64 ms = m_chapterModel->chapterStartMs(idx);
     const QString title = m_chapterModel->chapterTitle(idx);
     const QString link = m_chapterModel->chapterLink(idx);
     const QString artwork = m_chapterModel->chapterArtwork(idx);
     auto doRedo = [this, ms]() {
         if (!m_chapterModel) return;
         for (int i = 0; i < m_chapterModel->count(); ++i) {
-            if (qint64(m_chapterModel->chapterStartSec(i) * 1000.0) == ms) {
+            if (m_chapterModel->chapterStartMs(i) == ms) {
                 m_chapterModel->removeChapter(i);
                 return;
             }
@@ -1481,7 +1531,7 @@ void UndoManager::removeChapter(int idx) {
         // Restaurar artwork
         if (!artwork.isEmpty()) {
             for (int i = 0; i < m_chapterModel->count(); ++i) {
-                if (qint64(m_chapterModel->chapterStartSec(i) * 1000.0) == ms) {
+                if (m_chapterModel->chapterStartMs(i) == ms) {
                     m_chapterModel->setChapterArtwork(i, artwork);
                     break;
                 }
@@ -1493,14 +1543,13 @@ void UndoManager::removeChapter(int idx) {
 
 void UndoManager::moveChapterToSec(int idx, double sec) {
     if (!m_chapterModel || idx < 0 || idx >= m_chapterModel->count()) return;
-    const double oldSec = m_chapterModel->chapterStartSec(idx);
-    if (qAbs(oldSec - sec) < 0.001) return;
-    const qint64 oldMs = qint64(oldSec * 1000.0);
+    const qint64 oldMs = m_chapterModel->chapterStartMs(idx);
     const qint64 newMs = qint64(sec * 1000.0);
+    if (oldMs == newMs) return;
     auto doRedo = [this, oldMs, newMs]() {
         if (!m_chapterModel) return;
         for (int i = 0; i < m_chapterModel->count(); ++i) {
-            if (qint64(m_chapterModel->chapterStartSec(i) * 1000.0) == oldMs) {
+            if (m_chapterModel->chapterStartMs(i) == oldMs) {
                 m_chapterModel->moveChapter(i, newMs);
                 return;
             }
@@ -1509,7 +1558,7 @@ void UndoManager::moveChapterToSec(int idx, double sec) {
     auto doUndo = [this, oldMs, newMs]() {
         if (!m_chapterModel) return;
         for (int i = 0; i < m_chapterModel->count(); ++i) {
-            if (qint64(m_chapterModel->chapterStartSec(i) * 1000.0) == newMs) {
+            if (m_chapterModel->chapterStartMs(i) == newMs) {
                 m_chapterModel->moveChapter(i, oldMs);
                 return;
             }
@@ -1522,11 +1571,11 @@ void UndoManager::renameChapter(int idx, const QString &title) {
     if (!m_chapterModel || idx < 0 || idx >= m_chapterModel->count()) return;
     const QString oldTitle = m_chapterModel->chapterTitle(idx);
     if (oldTitle == title) return;
-    const qint64 ms = qint64(m_chapterModel->chapterStartSec(idx) * 1000.0);
+    const qint64 ms = m_chapterModel->chapterStartMs(idx);
     auto doRedo = [this, ms, title]() {
         if (!m_chapterModel) return;
         for (int i = 0; i < m_chapterModel->count(); ++i) {
-            if (qint64(m_chapterModel->chapterStartSec(i) * 1000.0) == ms) {
+            if (m_chapterModel->chapterStartMs(i) == ms) {
                 m_chapterModel->renameChapter(i, title);
                 return;
             }
@@ -1535,7 +1584,7 @@ void UndoManager::renameChapter(int idx, const QString &title) {
     auto doUndo = [this, ms, oldTitle]() {
         if (!m_chapterModel) return;
         for (int i = 0; i < m_chapterModel->count(); ++i) {
-            if (qint64(m_chapterModel->chapterStartSec(i) * 1000.0) == ms) {
+            if (m_chapterModel->chapterStartMs(i) == ms) {
                 m_chapterModel->renameChapter(i, oldTitle);
                 return;
             }
@@ -1890,7 +1939,9 @@ void UndoManager::pasteClipboard(int targetTrackIndex, double timelineStartSec,
   if (!m_trackModel || !m_trackModel->hasClipboard())
     return;
 
-  const auto &clipTracks = m_trackModel->clipboardTracks();
+  // Copia (implicit sharing) del portapapeles en el momento del push: el
+  // redo debe pegar este contenido aunque luego se copie otra cosa.
+  const QVector<TrackModel::ClipboardTrack> clipTracks = m_trackModel->clipboardTracks();
   if (clipTracks.isEmpty())
     return;
 
@@ -1943,7 +1994,7 @@ void UndoManager::pasteClipboard(int targetTrackIndex, double timelineStartSec,
     }
   }
 
-  auto doRedo = [this, targetTrackIndex, timelineStartSec, ripple, neededTrackCount, metaForNewTracks]() {
+  auto doRedo = [this, targetTrackIndex, timelineStartSec, ripple, neededTrackCount, metaForNewTracks, clipTracks]() {
     if (!m_trackModel)
       return;
 
@@ -1959,7 +2010,7 @@ void UndoManager::pasteClipboard(int targetTrackIndex, double timelineStartSec,
       m_trackModel->addTrack(name, color);
     }
 
-    m_trackModel->pasteClipboardInternal(targetTrackIndex, timelineStartSec, ripple);
+    m_trackModel->pasteClipboardInternal(clipTracks, targetTrackIndex, timelineStartSec, ripple);
   };
 
   auto doUndo = [this, initialTrackCount, dstStatesBefore]() {

@@ -7,6 +7,7 @@
 #include <QStandardPaths>
 #include <QThreadPool>
 #include <QProcess>
+#include <QTimer>
 #include <QCoreApplication>
 #include <QTextStream>
 #include <QGuiApplication>
@@ -74,41 +75,91 @@ void TranscriptionManager::detectGpu()
         }
     }
 
+    // Los sondeos con procesos externos (vulkaninfo / nvidia-smi) pueden
+    // tardar varios segundos (carga de drivers, GPU dormida): se lanzan de
+    // forma asíncrona para no bloquear el arranque de la UI. Al terminar se
+    // emite gpuChanged() y los bindings de QML se actualizan.
+    m_gpuDetecting = true;
+    probeVulkan();
+}
+
+void TranscriptionManager::runProbe(const QString &program, const QStringList &args,
+                                    std::function<void(bool, const QString &)> done)
+{
+    auto *proc = new QProcess(this);
+    m_probeProc = proc;
+    auto *timeout = new QTimer(proc);
+    timeout->setSingleShot(true);
+    // Garantiza que `done` se llame exactamente una vez (finished y
+    // errorOccurred pueden llegar ambos, p. ej. tras kill() por timeout).
+    auto fired = std::make_shared<bool>(false);
+    auto finish = [proc, done, fired](bool ok, const QString &out) {
+        if (*fired) return;
+        *fired = true;
+        done(ok, out);
+        proc->deleteLater();
+    };
+    connect(timeout, &QTimer::timeout, proc, [proc]() { proc->kill(); });
+    connect(proc, &QProcess::errorOccurred, this,
+            [proc, finish](QProcess::ProcessError err) {
+        // Programa no instalado / no ejecutable: finished() no llegará.
+        if (err == QProcess::FailedToStart) finish(false, QString());
+        else if (proc->state() == QProcess::NotRunning) finish(false, QString());
+    });
+    connect(proc, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), this,
+            [proc, finish](int exitCode, QProcess::ExitStatus status) {
+        const bool ok = status == QProcess::NormalExit && exitCode == 0;
+        finish(ok, ok ? QString::fromUtf8(proc->readAllStandardOutput()) : QString());
+    });
+    timeout->start(5000);
+    proc->start(program, args);
+}
+
+void TranscriptionManager::probeVulkan()
+{
     // --- Método 2: ejecutar vulkaninfo para nombre exacto y confirmar Vulkan ---
-    QProcess vulkanProc;
-    vulkanProc.start("vulkaninfo", {"--summary"});
-    if (vulkanProc.waitForFinished(3000) && vulkanProc.exitCode() == 0) {
-        const QString out = QString::fromUtf8(vulkanProc.readAllStandardOutput());
-        for (const QString &line : out.split('\n')) {
-            const QString l = line.trimmed();
-            if (l.startsWith("deviceName", Qt::CaseInsensitive)) {
-                // "deviceName    = AMD Radeon 680M (RADV REMBRANDT)"
-                int eq = l.indexOf('=');
-                if (eq > 0) {
-                    m_gpuName = l.mid(eq + 1).trimmed();
-                    m_gpuBackend = "Vulkan";
+    runProbe("vulkaninfo", {"--summary"}, [this](bool ok, const QString &out) {
+        if (ok) {
+            for (const QString &line : out.split('\n')) {
+                const QString l = line.trimmed();
+                if (l.startsWith("deviceName", Qt::CaseInsensitive)) {
+                    // "deviceName    = AMD Radeon 680M (RADV REMBRANDT)"
+                    int eq = l.indexOf('=');
+                    if (eq > 0) {
+                        m_gpuName = l.mid(eq + 1).trimmed();
+                        m_gpuBackend = "Vulkan";
+                    }
+                    break;
                 }
-                break;
             }
         }
-    }
+        if (m_gpuBackend == "CPU") probeCuda();
+        else finishGpuDetection();
+    });
+}
 
+void TranscriptionManager::probeCuda()
+{
     // --- Método 3: detectar CUDA (nvidia-smi) si Vulkan no encontró nada ---
-    if (m_gpuBackend == "CPU") {
-        QProcess nvProc;
-        nvProc.start("nvidia-smi",
-                     {"--query-gpu=name", "--format=csv,noheader,nounits"});
-        if (nvProc.waitForFinished(3000) && nvProc.exitCode() == 0) {
-            const QString name = QString::fromUtf8(nvProc.readAllStandardOutput()).trimmed();
+    runProbe("nvidia-smi", {"--query-gpu=name", "--format=csv,noheader,nounits"},
+             [this](bool ok, const QString &out) {
+        if (ok) {
+            const QString name = out.trimmed();
             if (!name.isEmpty()) {
                 m_gpuName = name;
                 m_gpuBackend = "CUDA";
             }
         }
-    }
+        finishGpuDetection();
+    });
+}
 
+void TranscriptionManager::finishGpuDetection()
+{
+    m_gpuDetecting = false;
     qDebug() << "[Transcription] GPU detectada:" << m_gpuName
              << "| Backend:" << m_gpuBackend;
+    emit gpuChanged();
 }
 
 // ============================================================================
@@ -280,6 +331,16 @@ TranscriptionManager::~TranscriptionManager()
     // QThreadPool global hasta que whisper termine (cierre colgado).
     for (auto it = m_transcriptions.begin(); it != m_transcriptions.end(); ++it)
         cancelJob(it.value());
+
+    // Un sondeo de GPU aún en curso: desconectarlo antes de que ~QObject
+    // destruya el QProcess hijo (sus señales llamarían a lambdas que tocan
+    // miembros ya destruidos).
+    if (m_probeProc) {
+        m_probeProc->disconnect();
+        m_probeProc->kill();
+        m_probeProc->waitForFinished(500);
+        delete m_probeProc.data();
+    }
 }
 
 void TranscriptionManager::cancelJob(TrackTranscription &tt)

@@ -49,7 +49,7 @@ public:
         const float attackCoeff  = std::exp(-1.0f / (m_attackMs  * 0.001f * sampleRate));
         const float releaseCoeff = std::exp(-1.0f / (m_releaseMs * 0.001f * sampleRate));
         const int holdSamples = int(m_holdMs * 0.001f * sampleRate);
-        float maxGR = 0.0f;
+        float minGain = 1.0f;   // medidor: mínimo lineal, a dB una vez por bloque
 
         for (int f = 0; f < nFrames; ++f) {
             float &l = buffer[f * channels + 0];
@@ -80,11 +80,10 @@ public:
             l *= m_gateGain;
             if (channels > 1) r *= m_gateGain;
 
-            if (m_gateGain < 0.99f) {
-                const float grDb = linToDb(m_gateGain);
-                if (grDb < maxGR) maxGR = grDb;
-            }
+            if (m_gateGain < minGain) minGain = m_gateGain;
         }
+
+        const float maxGR = (minGain < 0.99f) ? linToDb(minGain) : 0.0f;
 
         m_gr = 0.7f * m_gr + 0.3f * maxGR;
     }

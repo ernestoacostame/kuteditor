@@ -70,6 +70,10 @@ Window {
                                     "  pacman -S whisper.cpp\n" +
                                     "o compílalo desde fuente con -DGGML_VULKAN=ON")
                     var msg = qsTr("Motor whisper.cpp disponible.")
+                    if (Transcription.gpuDetecting) {
+                        msg += "\n" + qsTr("GPU: detectando…")
+                        return msg
+                    }
                     msg += "\n" + qsTr("GPU: %1 (%2)").arg(Transcription.gpuName).arg(Transcription.gpuBackend)
                     if (!Transcription.hasGpu)
                         msg += "\n" + qsTr("⚠ Sin aceleración GPU. La transcripción será más lenta.")
@@ -77,6 +81,7 @@ Window {
                 }
                 color: {
                     if (!Transcription.available) return "#e74c3c"
+                    if (Transcription.gpuDetecting) return "#bdc3c7"
                     if (!Transcription.hasGpu)    return "#f39c12"
                     return "#2ecc71"
                 }

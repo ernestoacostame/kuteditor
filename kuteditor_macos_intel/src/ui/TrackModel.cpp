@@ -356,6 +356,21 @@ void TrackModel::emitRowChanged(int row, const QVector<int> &roles) {
 // ============================================================================
 //  Mutaciones de pistas
 // ============================================================================
+// (Re)carga el mipmap de un source. Con mmap NO copia el buffer a RAM: el
+// mipmap lee del mapeo y lo mantiene vivo como owner (detachSamples descuenta
+// esa referencia al decidir si hay que copiar antes de escribir).
+static void loadSourceMipmap(TrackModel::AudioSource &src) {
+  if (!src.mipmap)
+    src.mipmap = std::make_shared<AudioMipmap>();
+  if (src.isMmapped()) {
+    src.mipmap->loadExternal(src.mmapBuffer->constData(),
+                             qint64(src.mmapBuffer->size()), src.channels,
+                             src.sampleRate, src.mmapBuffer);
+  } else {
+    src.mipmap->loadFromVector(src.samplesVec(), src.channels, src.sampleRate);
+  }
+}
+
 void TrackModel::addTrack(const QString &name, const QColor &color) {
   beginInsertRows(QModelIndex(), m_tracks.size(), m_tracks.size());
   Track t;
@@ -428,7 +443,12 @@ void TrackModel::removeTrack(int index) {
 void TrackModel::detachSamples(AudioSource &s, int trackIndex) {
   bool detached = false;
   if (s.isMmapped()) {
-    if (s.mmapBuffer.use_count() > 1) {
+    // El mipmap puede retener el buffer (loadExternal): no cuenta como copia.
+    long owners = s.mmapBuffer.use_count();
+    if (s.mipmap && s.mipmap->externalOwner() ==
+                        static_cast<const void *>(s.mmapBuffer.get()))
+      --owners;
+    if (owners > 1) {
       auto nb = std::make_shared<MmapAudioBuffer>();
       if (nb->fromVector(s.mmapBuffer->constData(), s.mmapBuffer->size())) {
         s.mmapBuffer = std::move(nb);
@@ -1120,13 +1140,7 @@ void TrackModel::clearRegion(int index, double startSec, double endSec) {
       updateSourcePeaksInRange(src, srcFrom, srcTo);
       // Rebuild mipmap for modified source
       if (src.mipmap) {
-        if (src.isMmapped()) {
-          QVector<float> tmpView(src.samplesSize());
-          std::memcpy(tmpView.data(), src.samplesConstData(), src.samplesSize() * sizeof(float));
-          src.mipmap->loadFromVector(tmpView, src.channels, src.sampleRate);
-        } else {
-          src.mipmap->loadFromVector(src.samplesVec(), src.channels, src.sampleRate);
-        }
+        loadSourceMipmap(src);
       }
       src.isDirty = true;
     }
@@ -1140,6 +1154,24 @@ void TrackModel::clearRegion(int index, double startSec, double endSec) {
 // ============================================================================
 //  Split, delete region, listar clips (Ronda 2)
 // ============================================================================
+
+// La envolvente usa x = segundos desde el inicio del clip. Cuando el borde
+// izquierdo del clip se desplaza d frames dentro del source (sourceOffset/
+// timelineStart += d), los nodos deben moverse -d/sr para seguir alineados con
+// el mismo audio. Los nodos que quedan antes del nuevo inicio se descartan.
+static void shiftClipEnvelope(TrackModel::Clip &c, qint64 deltaFrames, int sr) {
+  if (deltaFrames == 0 || c.envelope.isEmpty())
+    return;
+  const double ds = double(deltaFrames) / double(sr > 0 ? sr : 48000);
+  QVector<QPointF> env;
+  env.reserve(c.envelope.size());
+  for (QPointF p : c.envelope) {
+    p.rx() -= ds;
+    if (p.x() >= 0.0)
+      env.append(p);
+  }
+  c.envelope = std::move(env);
+}
 
 void TrackModel::splitClipsAt(int index, double atSec) {
   if (atSec < 0)
@@ -1284,6 +1316,10 @@ qint64 TrackModel::deleteRegion(int index, double startSec, double endSec) {
 
     QVector<Clip> out;
     out.reserve(t.clips.size());
+    auto srcRateOf = [&t, sr](const Clip &c) {
+      return (c.sourceIdx >= 0 && c.sourceIdx < t.sources.size())
+                 ? t.sources[c.sourceIdx].sampleRate : sr;
+    };
 
     for (const auto &c : t.clips) {
       const qint64 cStart = c.timelineStart;
@@ -1313,6 +1349,7 @@ qint64 TrackModel::deleteRegion(int index, double startSec, double endSec) {
         b.timelineStart = startFrame;
         b.sourceOffset = c.sourceOffset + (endFrame - cStart);
         b.length = cEnd - endFrame;
+        shiftClipEnvelope(b, endFrame - cStart, srcRateOf(c));
 
         out.append(a);
         out.append(b);
@@ -1327,6 +1364,7 @@ qint64 TrackModel::deleteRegion(int index, double startSec, double endSec) {
         b.sourceOffset = c.sourceOffset + (endFrame - cStart);
         b.length = cEnd - endFrame;
         b.timelineStart = startFrame;
+        shiftClipEnvelope(b, endFrame - cStart, srcRateOf(c));
         out.append(b);
       }
     }
@@ -2020,6 +2058,7 @@ bool TrackModel::trimClip(int trackIndex, int clipIndex, double deltaStartSec,
       c.sourceOffset = newOffset;
       c.timelineStart += deltaStartFrames;
       c.length = newLength;
+      shiftClipEnvelope(c, deltaStartFrames, sr);
       changed = true;
     }
 
@@ -2493,12 +2532,22 @@ void TrackModel::clearClipboard() {
 
 int TrackModel::pasteClipboardInternal(int targetTrackIndex, double timelineStartSec, bool ripple) {
   QMutexLocker lock(&m_bufMutex);
-  if (m_clipboardTracks.isEmpty())
+  const QVector<ClipboardTrack> cb = m_clipboardTracks; // copia barata (implicit sharing)
+  return pasteClipboardInternal(cb, targetTrackIndex, timelineStartSec, ripple);
+}
+
+// Variante con portapapeles explícito: el redo del undo pega el contenido
+// capturado al hacer push, no lo que haya en el portapapeles en ese momento.
+int TrackModel::pasteClipboardInternal(const QVector<ClipboardTrack> &cb,
+                                       int targetTrackIndex, double timelineStartSec,
+                                       bool ripple) {
+  QMutexLocker lock(&m_bufMutex);
+  if (cb.isEmpty())
     return 0;
 
   double earliestSec = std::numeric_limits<double>::max();
   double latestSec = 0.0;
-  for (const auto &ct : m_clipboardTracks) {
+  for (const auto &ct : cb) {
     for (const auto &c : ct.clips) {
       double sr = 48000.0;
       if (c.sourceIdx >= 0 && c.sourceIdx < ct.sources.size()) {
@@ -2516,7 +2565,7 @@ int TrackModel::pasteClipboardInternal(int targetTrackIndex, double timelineStar
   }
 
   int minOrigTrack = std::numeric_limits<int>::max();
-  for (const auto &ct : m_clipboardTracks) {
+  for (const auto &ct : cb) {
     if (ct.originalTrackIndex < minOrigTrack)
       minOrigTrack = ct.originalTrackIndex;
   }
@@ -2524,7 +2573,7 @@ int TrackModel::pasteClipboardInternal(int targetTrackIndex, double timelineStar
   int totalClipsPasted = 0;
   QVector<int> modifiedTracks;
 
-  for (const auto &ct : m_clipboardTracks) {
+  for (const auto &ct : cb) {
     int dstTrackIndex = targetTrackIndex + (ct.originalTrackIndex - minOrigTrack);
     if (!isValidIndex(dstTrackIndex))
       continue;
@@ -2991,13 +3040,7 @@ void TrackModel::rebuildPeaks(int index) {
       updateSourcePeaksInRange(src, 0, frames);
       // Also rebuild mipmap when peaks are rebuilt
       if (src.mipmap) {
-        if (src.isMmapped()) {
-          QVector<float> tmpView(src.samplesSize());
-          std::memcpy(tmpView.data(), src.samplesConstData(), src.samplesSize() * sizeof(float));
-          src.mipmap->loadFromVector(tmpView, src.channels, src.sampleRate);
-        } else {
-          src.mipmap->loadFromVector(src.samplesVec(), src.channels, src.sampleRate);
-        }
+        loadSourceMipmap(src);
       }
     }
   }
@@ -3327,14 +3370,11 @@ int TrackModel::addSourceToTrack(int trackIndex, QVector<float> &&samples,
     }
 
     s.mipmap = std::make_shared<AudioMipmap>();
-    // Cargar mipmap desde datos (mmap o heap).
+    // Cargar mipmap desde datos (mmap o heap). Con mmap NO se copia a RAM: el mipmap lee del buffer
+    // mapeado y lo mantiene vivo (antes cada pista larga duplicaba su tamaño entero en memoria).
     if (s.isMmapped()) {
-      // Construir QVector temporal con vista de los datos para el mipmap
-      // (no copia: loadFromRawData sería ideal, pero usamos constData+size)
-      QVector<float> tmpView(s.mmapBuffer->size());
-      std::memcpy(tmpView.data(), s.mmapBuffer->constData(),
-                  s.mmapBuffer->size() * sizeof(float));
-      s.mipmap->loadFromVector(tmpView, channels, sampleRate);
+      s.mipmap->loadExternal(s.mmapBuffer->constData(), qint64(s.mmapBuffer->size()),
+                             channels, sampleRate, s.mmapBuffer);
     } else {
       s.mipmap->loadFromVector(s.samplesVec(), channels, sampleRate);
     }
@@ -3489,52 +3529,90 @@ int TrackModel::mergeClips(int trackIndex, const QVariantList &clipIndices) {
     // Crear buffer nuevo con el audio renderizado (fades + gain aplicados)
     QVector<float> merged(totalFrames * ch, 0.0f);
 
+    // Renderizar cada clip (gain/fades o envolvente, igual que
+    // rebuildFlatCache) y SUMARLO en el destino: así los solapes con
+    // crossfade se conservan (antes memcpy sobrescribía la cola del clip
+    // anterior). Los clips muteados no se oyen, así que no se renderizan.
     for (int ci : indices) {
       const Clip &c = t.clips[ci];
+      if (c.muted)
+        continue;
       if (c.sourceIdx < 0 || c.sourceIdx >= t.sources.size())
         continue;
       const auto &src = t.sources[c.sourceIdx];
-      if (src.channels != ch)
+      const int srcCh = src.channels;
+      if (srcCh <= 0)
+        continue;
+      const float *srcBuf = src.samplesConstData();
+      if (!srcBuf)
         continue;
 
       const qint64 copyN = std::min<qint64>(
-          c.length, (src.samplesSize() / ch) - c.sourceOffset);
+          c.length, (src.samplesSize() / srcCh) - c.sourceOffset);
       if (copyN <= 0)
         continue;
 
       // Posición relativa al inicio del merge
       const qint64 dstOffset = c.timelineStart - mergeStart;
       float *dst = merged.data() + dstOffset * ch;
+      const float *s0 = srcBuf + c.sourceOffset * srcCh;
 
-      // Copiar samples del source
-      std::memcpy(dst, src.samplesConstData() + c.sourceOffset * ch,
-                  sizeof(float) * copyN * ch);
+      auto srcSample = [&](qint64 i, int k) -> float {
+        if (srcCh == ch)
+          return s0[i * srcCh + k];
+        if (srcCh == 1)
+          return s0[i];
+        if (ch == 1 && srcCh == 2)
+          return 0.5f * (s0[i * 2] + s0[i * 2 + 1]);
+        return s0[i * srcCh + std::min(k, srcCh - 1)];
+      };
 
-      // Aplicar fades y gain (igual que rebuildFlatCache)
-      const float cg = c.gain;
-      const qint64 fin = std::min<qint64>(c.fadeInLen, copyN);
-      // fin + fout <= copyN: si se solapan, ambos bucles sumarían sobre las
-      // mismas muestras (hasta +6 dB) y el export sonaría distinto que el
-      // playback (readMixSegment usa else-if).
-      const qint64 fout = std::min<qint64>(c.fadeOutLen, copyN - fin);
-      // Rampa de fade-out con su longitud completa (como readMixSegment).
-      const qint64 foutRamp = std::max<qint64>(1, std::min<qint64>(c.fadeOutLen, copyN));
-      for (qint64 i = 0; i < fin; ++i) {
-        const float g = float(i + 1) / float(fin) * cg;
-        for (int k = 0; k < ch; ++k)
-          dst[i * ch + k] *= g;
-      }
-      for (qint64 i = fin; i < copyN - fout; ++i) {
-        if (cg != 1.0f) {
+      // Ganancia por frame (envolvente si existe; si no, gain + fades),
+      // calculada al vuelo para no reservar un buffer del tamaño del clip.
+      if (!c.envelope.isEmpty()) {
+        const double esr = src.sampleRate > 0 ? double(src.sampleRate) : 48000.0;
+        const int nNodes = c.envelope.size();
+        int envIdx = 0;
+        for (qint64 i = 0; i < copyN; ++i) {
+          const double tSec = double(i) / esr;
+          float g = 1.0f;
+          if (nNodes == 1) {
+            g = c.envelope[0].y();
+          } else {
+            while (envIdx < nNodes - 1 && tSec >= c.envelope[envIdx + 1].x())
+              envIdx++;
+            if (envIdx == 0 && tSec <= c.envelope[0].x()) {
+              g = c.envelope[0].y();
+            } else if (envIdx >= nNodes - 1) {
+              g = c.envelope[nNodes - 1].y();
+            } else {
+              const double t0 = c.envelope[envIdx].x();
+              const float v0 = c.envelope[envIdx].y();
+              const double t1 = c.envelope[envIdx + 1].x();
+              const float v1 = c.envelope[envIdx + 1].y();
+              const double frac = (t1 > t0) ? (tSec - t0) / (t1 - t0) : 1.0;
+              g = float(v0 + frac * (v1 - v0));
+            }
+          }
           for (int k = 0; k < ch; ++k)
-            dst[i * ch + k] *= cg;
+            dst[i * ch + k] += srcSample(i, k) * g;
         }
-      }
-      for (qint64 i = 0; i < fout; ++i) {
-        const float g = float(fout - i) / float(foutRamp) * cg;
-        const qint64 f = copyN - fout + i;
-        for (int k = 0; k < ch; ++k)
-          dst[f * ch + k] *= g;
+      } else {
+        const float cg = c.gain;
+        const qint64 fin = std::min<qint64>(c.fadeInLen, copyN);
+        // fin + fout <= copyN (ver rebuildFlatCache).
+        const qint64 fout = std::min<qint64>(c.fadeOutLen, copyN - fin);
+        const qint64 foutRamp = std::max<qint64>(1, std::min<qint64>(c.fadeOutLen, copyN));
+        const qint64 foutStart = copyN - fout;
+        for (qint64 i = 0; i < copyN; ++i) {
+          float g = cg;
+          if (i < fin)
+            g = float(i + 1) / float(fin) * cg;
+          else if (i >= foutStart)
+            g = float(fout - (i - foutStart)) / float(foutRamp) * cg;
+          for (int k = 0; k < ch; ++k)
+            dst[i * ch + k] += srcSample(i, k) * g;
+        }
       }
     }
 
@@ -3941,22 +4019,10 @@ float TrackModel::bakeClipGain(int trackIndex, int clipIndex,
 
     // Rebuild mipmap
     if (src.mipmap) {
-      if (src.isMmapped()) {
-        QVector<float> tmpView(src.samplesSize());
-        std::memcpy(tmpView.data(), src.samplesConstData(), src.samplesSize() * sizeof(float));
-        src.mipmap->loadFromVector(tmpView, src.channels, src.sampleRate);
-      } else {
-        src.mipmap->loadFromVector(src.samplesVec(), src.channels, src.sampleRate);
-      }
+      loadSourceMipmap(src);
     } else {
       src.mipmap = std::make_shared<AudioMipmap>();
-      if (src.isMmapped()) {
-        QVector<float> tmpView(src.samplesSize());
-        std::memcpy(tmpView.data(), src.samplesConstData(), src.samplesSize() * sizeof(float));
-        src.mipmap->loadFromVector(tmpView, src.channels, src.sampleRate);
-      } else {
-        src.mipmap->loadFromVector(src.samplesVec(), src.channels, src.sampleRate);
-      }
+      loadSourceMipmap(src);
     }
 
     invalidateFlatCache(t);
@@ -4026,22 +4092,10 @@ float TrackModel::bakeGainIntoSamples(int trackIndex) {
       updateSourcePeaksInRange(src, 0, frames);
       // Rebuild mipmap so the waveform reflects the new amplitudes.
       if (src.mipmap) {
-        if (src.isMmapped()) {
-          QVector<float> tmpView(src.samplesSize());
-          std::memcpy(tmpView.data(), src.samplesConstData(), src.samplesSize() * sizeof(float));
-          src.mipmap->loadFromVector(tmpView, src.channels, src.sampleRate);
-        } else {
-          src.mipmap->loadFromVector(src.samplesVec(), src.channels, src.sampleRate);
-        }
+        loadSourceMipmap(src);
       } else {
         src.mipmap = std::make_shared<AudioMipmap>();
-        if (src.isMmapped()) {
-          QVector<float> tmpView(src.samplesSize());
-          std::memcpy(tmpView.data(), src.samplesConstData(), src.samplesSize() * sizeof(float));
-          src.mipmap->loadFromVector(tmpView, src.channels, src.sampleRate);
-        } else {
-          src.mipmap->loadFromVector(src.samplesVec(), src.channels, src.sampleRate);
-        }
+        loadSourceMipmap(src);
       }
       src.isDirty = true;
     }
@@ -4181,7 +4235,9 @@ int TrackModel::truncateSilence(int trackIndex, float thresholdDb,
         c.length = cutStart - c.timelineStart;
         c.fadeOutLen = 0;
 
-        right.timelineStart -= removeFrames; // ajustar posición
+        // El hueco [cutStart, cutEnd) se cierra: la parte derecha (que
+        // empezaba en cutEnd) queda en cutStart. (Antes se restaba
+        // removeFrames otra vez y solapaba con la parte izquierda.)
         t.clips.insert(ci + 1, right);
       } else if (c.timelineStart < cutStart && clipEnd > cutStart) {
         // Clip empieza antes, termina dentro: truncar por la derecha
@@ -4192,9 +4248,13 @@ int TrackModel::truncateSilence(int trackIndex, float thresholdDb,
         const qint64 trimLeft = cutEnd - c.timelineStart;
         c.sourceOffset += trimLeft;
         c.length -= trimLeft;
-        c.timelineStart = cutStart; // se ajustará
-        c.timelineStart -= removeFrames;
+        // Empezaba en cutEnd tras el recorte; al cerrar el hueco queda en
+        // cutStart (antes se restaba removeFrames dos veces).
+        c.timelineStart = cutStart;
         c.fadeInLen = std::min(c.fadeInLen, c.length);
+        shiftClipEnvelope(c, trimLeft,
+                          (c.sourceIdx >= 0 && c.sourceIdx < t.sources.size())
+                              ? t.sources[c.sourceIdx].sampleRate : sr);
       }
     }
 
@@ -4243,6 +4303,21 @@ void TrackModel::restoreTrackAudioState(int trackIndex,
   {
     QMutexLocker lock(&m_bufMutex);
     Track &t = m_tracks[trackIndex];
+    // Cancelar noise reductions en curso sobre esta pista (estado actual o
+    // restaurado): un resultado tardío no debe pisar el estado de undo.
+    if (!m_pendingNoiseReduce.isEmpty()) {
+      QSet<quintptr> keys;
+      for (const auto &src : t.sources)
+        keys.insert(bufferIdentity(src).key);
+      for (const auto &src : state.sources)
+        keys.insert(bufferIdentity(src).key);
+      for (auto it = m_pendingNoiseReduce.begin(); it != m_pendingNoiseReduce.end();) {
+        if (keys.contains(it.value()))
+          it = m_pendingNoiseReduce.erase(it);
+        else
+          ++it;
+      }
+    }
     t.sources = state.sources; // QVector implicit sharing assignment (O(1))
     t.clips = state.clips;     // QVector implicit sharing assignment (O(1))
     t.recordingClipIdx = -1;
@@ -4425,12 +4500,18 @@ bool TrackModel::noiseReduce(int trackIndex, int clipIndex, float reductionDb,
   const qint64 sourceOffset = c.sourceOffset;
   const qint64 clipLength = c.length;
   const int sourceIdx = c.sourceIdx;
+  // Identidad del buffer de entrada: el resultado solo se aplica si el
+  // source sigue usando ese mismo buffer (no se deshizo / editó / borró).
+  const BufferIdentity ident = bufferIdentity(src);
+  const quint64 requestId = ++m_noiseReduceSeq;
+  m_pendingNoiseReduce.insert(requestId, ident.key);
 
   lock.unlock(); // Release mutex before launching the background thread
 
   QPointer<TrackModel> weakThis(this);
 
-  (void) QtConcurrent::run([weakThis, trackIndex, sourceIdx, samplesCopy = std::move(samplesCopy),
+  (void) QtConcurrent::run([weakThis, trackIndex, sourceIdx, ident, requestId,
+                            samplesCopy = std::move(samplesCopy),
                             noiseProfileCopy = std::move(noiseProfileCopy), ch, sr, bins,
                             sourceOffset, clipLength, reductionDb, sensitivity]() mutable {
       const float reductionLin = std::pow(10.0f, -reductionDb / 20.0f);
@@ -4500,35 +4581,43 @@ bool TrackModel::noiseReduce(int trackIndex, int clipIndex, float reductionDb,
       }
 
       // Background process completed. Commit changes on main UI thread.
-      QMetaObject::invokeMethod(weakThis.data(), [weakThis, trackIndex, sourceIdx, samplesCopy = std::move(samplesCopy), reductionDb, sensitivity]() mutable {
+      QMetaObject::invokeMethod(weakThis.data(), [weakThis, trackIndex, sourceIdx, ident, requestId, samplesCopy = std::move(samplesCopy), reductionDb, sensitivity]() mutable {
           if (!weakThis) return;
           QMutexLocker mainLock(&weakThis->m_bufMutex);
-          if (!weakThis->isValidIndex(trackIndex))
+          // Cancelada (undo antes de terminar) o reemplazada.
+          if (!weakThis->m_pendingNoiseReduce.remove(requestId))
               return;
-          Track &t = weakThis->m_tracks[trackIndex];
-          if (sourceIdx < 0 || sourceIdx >= t.sources.size())
+          int ti = -1, si = -1;
+          if (!weakThis->findSourceByIdentity(ident, trackIndex, sourceIdx, ti, si)) {
+              qDebug() << "[NoiseReduction] Resultado descartado: el audio cambió durante el proceso";
               return;
-
-          AudioSource &src = t.sources[sourceIdx];
+          }
+          Track &t = weakThis->m_tracks[ti];
+          AudioSource &src = t.sources[si];
+          if (src.samplesSize() != samplesCopy.size())
+              return;
           src.mmapBuffer.reset(); // Ahora reside en heap
           src.samples = std::make_shared<QVector<float>>(std::move(samplesCopy));
           src.isDirty = true;
+          // El mipmap y la caché RNNoise anteriores pueden estar compartidos
+          // con snapshots de undo: no modificarlos, sustituirlos.
+          src.mipmap = std::make_shared<AudioMipmap>();
+          const bool hadRnn = bool(src.processedSamples);
+          src.processedSamples.reset();
 
           const qint64 frames = src.channels > 0 ? src.samplesSize() / src.channels : 0;
           src.peaks.clear();
           weakThis->updateSourcePeaksInRange(src, 0, frames);
 
-          if (src.mipmap)
-              src.mipmap->loadFromVector(src.samplesVec(), src.channels, src.sampleRate);
-          else {
-              src.mipmap = std::make_shared<AudioMipmap>();
-              src.mipmap->loadFromVector(src.samplesVec(), src.channels, src.sampleRate);
-          }
+          src.mipmap->loadFromVector(src.samplesVec(), src.channels, src.sampleRate);
           weakThis->invalidateFlatCache(t);
 
           mainLock.unlock();
-          emit weakThis->trackPeaksUpdated(trackIndex);
-          emit weakThis->clipsChanged(trackIndex);
+          if (hadRnn)
+              QMetaObject::invokeMethod(weakThis.data(), "checkRNNoiseProcessing",
+                                        Qt::QueuedConnection, Q_ARG(int, ti));
+          emit weakThis->trackPeaksUpdated(ti);
+          emit weakThis->clipsChanged(ti);
 
           qDebug() << "[NoiseReduction] Applied in background successfully. Reduction:"
                    << reductionDb << "dB, Sensitivity:" << sensitivity;
@@ -5284,6 +5373,9 @@ qint64 TrackModel::deleteRegionNoRipple(int index, double startSec,
         right.timelineStart = endFrame;          // posición absoluta
         right.sourceOffset = c.sourceOffset + offset;
         right.length = cEnd - endFrame;
+        shiftClipEnvelope(right,  offset,
+                          (c.sourceIdx >= 0 && c.sourceIdx < t.sources.size())
+                              ? t.sources[c.sourceIdx].sampleRate : sr);
         if (right.length > 0)
           out.append(right);
       }
@@ -5309,12 +5401,77 @@ void TrackModel::onRNNoiseFinished(int trackIndex, int sourceIdx,
   if (sourceIdx < 0 || sourceIdx >= t.sources.size())
     return;
 
-  t.sources[sourceIdx].processedSamples = std::make_shared<QVector<float>>(processedSamples);
-  m_noiseWorkers.remove(trackIndex); // Or sourceIdx? We mapped by trackIndex!
-                                     // Wait, one worker per track or source?
-  // We'll manage worker cleanup here.
+  AudioSource &src = t.sources[sourceIdx];
+  if (processedSamples.size() != src.samplesSize())
+    return; // resultado de otro buffer: descartar
+  src.processedSamples = std::make_shared<QVector<float>>(processedSamples);
+  // (La limpieza del worker la hace quien lo creó, por clave de identidad.)
   invalidateFlatCache(t);
+  lock.unlock();
   emit trackPeaksUpdated(trackIndex); // triggers UI update
+}
+
+TrackModel::BufferIdentity TrackModel::bufferIdentity(const AudioSource &src) {
+  BufferIdentity id;
+  if (src.isMmapped()) {
+    id.isMmap = true;
+    id.mmap = src.mmapBuffer;
+    id.key = reinterpret_cast<quintptr>(src.mmapBuffer.get());
+  } else {
+    id.samples = src.samples;
+    id.key = reinterpret_cast<quintptr>(src.samples.get());
+  }
+  return id;
+}
+
+bool TrackModel::findSourceByIdentity(const BufferIdentity &id, int hintTrack,
+                                      int hintSource, int &outTrack,
+                                      int &outSource) const {
+  const auto mm = id.mmap.lock();
+  const auto sm = id.samples.lock();
+  if (id.isMmap ? !mm : !sm)
+    return false; // el buffer ya no existe
+  auto matches = [&](const AudioSource &src) {
+    if (id.isMmap)
+      return src.mmapBuffer == mm;
+    return !src.isMmapped() && src.samples == sm;
+  };
+  if (isValidIndex(hintTrack) && hintSource >= 0 &&
+      hintSource < m_tracks[hintTrack].sources.size() &&
+      matches(m_tracks[hintTrack].sources[hintSource])) {
+    outTrack = hintTrack;
+    outSource = hintSource;
+    return true;
+  }
+  for (int ti = 0; ti < m_tracks.size(); ++ti) {
+    const auto &srcs = m_tracks[ti].sources;
+    for (int si = 0; si < srcs.size(); ++si) {
+      if (matches(srcs[si])) {
+        outTrack = ti;
+        outSource = si;
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+void TrackModel::commitRNNoiseResult(const BufferIdentity &id, int hintTrack,
+                                     int hintSource,
+                                     const QVector<float> &processedSamples) {
+  int ti = -1, si = -1;
+  {
+    QMutexLocker lock(&m_bufMutex);
+    if (!findSourceByIdentity(id, hintTrack, hintSource, ti, si)) {
+      lock.unlock();
+      // El buffer cambió mientras se procesaba: re-evaluar la pista.
+      if (isValidIndex(hintTrack))
+        QMetaObject::invokeMethod(this, "checkRNNoiseProcessing",
+                                  Qt::QueuedConnection, Q_ARG(int, hintTrack));
+      return;
+    }
+  }
+  onRNNoiseFinished(ti, si, processedSamples);
 }
 
 void TrackModel::checkRNNoiseProcessing(int trackIndex) {
@@ -5347,7 +5504,8 @@ void TrackModel::checkRNNoiseProcessing(int trackIndex) {
     if (src.processedVec().size() == src.samplesSize())
       continue; // already processed
 
-    int workerKey = trackIndex * 1000 + s;
+    const BufferIdentity ident = bufferIdentity(src);
+    const quintptr workerKey = ident.key;
     if (m_noiseWorkers.contains(workerKey))
       continue; // already processing
 
@@ -5355,12 +5513,16 @@ void TrackModel::checkRNNoiseProcessing(int trackIndex) {
     m_noiseWorkers.insert(workerKey, worker);
 
     connect(worker, &RNNoiseWorker::processingFinished, this,
-            [this, workerKey](int tIdx, int sIdx,
-                              const QVector<float> &outSamples) {
-              onRNNoiseFinished(tIdx, sIdx, outSamples);
-              auto *w = m_noiseWorkers.take(workerKey);
-              if (w)
-                w->deleteLater();
+            [this, workerKey, worker, ident](int tIdx, int sIdx,
+                                             const QVector<float> &outSamples) {
+              // Quitar SOLO este worker (antes se borraba una clave
+              // equivocada por índice de pista).
+              if (m_noiseWorkers.value(workerKey) == worker)
+                m_noiseWorkers.remove(workerKey);
+              worker->deleteLater();
+              // Aplicar al source que sigue usando el mismo buffer (las
+              // pistas pueden haberse movido o el buffer reemplazado).
+              commitRNNoiseResult(ident, tIdx, sIdx, outSamples);
             });
 
     QVector<float> inSamples;
@@ -5562,13 +5724,7 @@ int TrackModel::deClickSelection(int trackIndex, double startSec, double endSec,
       updateSourcePeaksInRange(src, fromSourceOffset, toSourceOffset);
 
       if (src.mipmap) {
-        if (src.isMmapped()) {
-          QVector<float> tmpView(src.samplesSize());
-          std::memcpy(tmpView.data(), src.samplesConstData(), src.samplesSize() * sizeof(float));
-          src.mipmap->loadFromVector(tmpView, src.channels, src.sampleRate);
-        } else {
-          src.mipmap->loadFromVector(src.samplesVec(), src.channels, src.sampleRate);
-        }
+        loadSourceMipmap(src);
       }
       src.isDirty = true;
     }

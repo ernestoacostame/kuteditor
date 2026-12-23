@@ -29,7 +29,7 @@ public:
         const float threshold = dbToLin(m_thresholdDb);
         // Release ~50ms
         const float releaseCoeff = std::exp(-1.0f / (0.05f * sampleRate));
-        float maxGR = 0.0f;
+        float minGr = 1.0f;   // medidor: mínimo lineal, a dB una vez por bloque
 
         for (int f = 0; f < nFrames; ++f) {
             float &l = buffer[f * channels + 0];
@@ -53,11 +53,10 @@ public:
             l = std::clamp(l, -1.0f, 1.0f);
             r = std::clamp(r, -1.0f, 1.0f);
 
-            if (gr < 1.0f) {
-                const float grDb = 20.0f * std::log10(gr);
-                if (grDb < maxGR) maxGR = grDb;
-            }
+            if (gr < minGr) minGr = gr;
         }
+
+        const float maxGR = (minGr < 1.0f) ? 20.0f * std::log10(minGr) : 0.0f;
 
         m_gr = 0.7f * m_gr + 0.3f * maxGR;
     }

@@ -171,6 +171,8 @@ public:
   Q_INVOKABLE void clearClipboard();
   const QVector<ClipboardTrack>& clipboardTracks() const { return m_clipboardTracks; }
   int pasteClipboardInternal(int targetTrackIndex, double timelineStartSec, bool ripple);
+  int pasteClipboardInternal(const QVector<ClipboardTrack> &clipboard,
+                             int targetTrackIndex, double timelineStartSec, bool ripple);
 
   int count() const { return m_tracks.size(); }
   int armedCount() const;
@@ -551,6 +553,25 @@ private slots:
   void onRNNoiseFinished(int trackIndex, int sourceIdx, const QVector<float>& processedSamples);
 
 private:
+  // Identidad de un buffer de samples (heap o mmap) capturada al lanzar un
+  // proceso asíncrono. Los weak_ptr no retienen memoria ni alteran use_count
+  // (detachSamples); el resultado solo se aplica si el source sigue apuntando
+  // al mismo buffer.
+  struct BufferIdentity {
+    std::weak_ptr<QVector<float>> samples;
+    std::weak_ptr<MmapAudioBuffer> mmap;
+    bool isMmap = false;
+    quintptr key = 0;
+  };
+  static BufferIdentity bufferIdentity(const AudioSource &src);
+  // Busca (empezando por la pista/source sugeridos) el source que sigue
+  // usando ese buffer. Requiere m_bufMutex.
+  bool findSourceByIdentity(const BufferIdentity &id, int hintTrack,
+                            int hintSource, int &outTrack, int &outSource) const;
+  void commitRNNoiseResult(const BufferIdentity &id, int hintTrack, int hintSource,
+                           const QVector<float> &processedSamples);
+
+private:
   struct Track {
     QString name;
     QColor color;
@@ -589,7 +610,14 @@ private:
   mutable QRecursiveMutex m_bufMutex;
 
   // Mapa de workers de RNNoise activos por índice de pista
-  QMap<int, class RNNoiseWorker*> m_noiseWorkers;
+  // Clave: identidad del buffer de samples (no índices, que cambian al
+  // mover/borrar pistas).
+  QHash<quintptr, class RNNoiseWorker*> m_noiseWorkers;
+  // Noise reduction (sustracción espectral) en curso: id de petición ->
+  // identidad del buffer. restoreTrackAudioState (undo) cancela las
+  // peticiones de esa pista para que un resultado tardío no pise el estado.
+  QHash<quint64, quintptr> m_pendingNoiseReduce;
+  quint64 m_noiseReduceSeq = 0;
   class RecoveryWorker *m_recoveryWorker = nullptr;
 
   // Actualiza los peaks para un rango específico en coord source (frames)

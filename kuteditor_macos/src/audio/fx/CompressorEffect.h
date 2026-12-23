@@ -57,7 +57,13 @@ public:
         }
         const float makeupLin = dbToLin(effectiveMakeupDb);
 
-        float maxGR = 0.0f;
+        // Ganancia en dominio log sin log10/pow por muestra:
+        //   overDb = 20·log10(env/T), reducción = overDb·(1 - 1/ratio)
+        //   gr = 10^(-reducción/20) = (env/T)^(1/ratio - 1)
+        // → un único pow() por muestra (solo sobre el umbral).
+        const float slope = 1.0f / m_ratio - 1.0f;
+        const float invThresh = 1.0f / threshLin;
+        float minGr = 1.0f;   // medidor: mínimo lineal, a dB una vez por bloque
 
         for (int f = 0; f < nFrames; ++f) {
             float &l = buffer[f * channels + 0];
@@ -70,21 +76,16 @@ public:
                 m_envelope = releaseCoeff * m_envelope + (1.0f - releaseCoeff) * peak;
 
             float gr = 1.0f;
-            if (m_envelope > threshLin && m_envelope > 1e-8f) {
-                const float overDb = 20.0f * std::log10(m_envelope / threshLin);
-                const float targetDb = overDb / m_ratio;
-                const float reductionDb = overDb - targetDb;
-                gr = std::pow(10.0f, -reductionDb / 20.0f);
-            }
+            if (m_envelope > threshLin && m_envelope > 1e-8f)
+                gr = std::pow(m_envelope * invThresh, slope);
 
             l *= gr * makeupLin;
             if (channels > 1) r *= gr * makeupLin;
 
-            if (gr < 1.0f) {
-                const float grDb = 20.0f * std::log10(gr);
-                if (grDb < maxGR) maxGR = grDb;
-            }
+            if (gr < minGr) minGr = gr;
         }
+
+        const float maxGR = (minGr < 1.0f) ? 20.0f * std::log10(minGr) : 0.0f;
 
         m_gr = 0.7f * m_gr + 0.3f * maxGR;
     }

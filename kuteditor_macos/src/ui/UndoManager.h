@@ -186,11 +186,13 @@ public:
                   std::function<void()> redoFn,
                   std::function<void()> undoFn,
                   int mergeId = -1,
+                  const QString &mergeKey = QString(),
                   QUndoCommand *parent = nullptr)
         : QUndoCommand(text, parent)
         , m_redo(std::move(redoFn))
         , m_undo(std::move(undoFn))
         , m_mergeId(mergeId)
+        , m_mergeKey(mergeKey)
     {}
 
     /// Marcar que la operación ya fue ejecutada antes de push.
@@ -210,7 +212,10 @@ public:
         // Estrategia de merge simple: el comando más reciente mantiene su
         // función redo, y el undo original se conserva (el primero).
         const LambdaCommand *o = dynamic_cast<const LambdaCommand*>(other);
+        // id() es por tipo de operación; la clave identifica el objetivo
+        // exacto (pista/clip/nodo) para evitar fusiones entre colisiones.
         if (!o || o->m_mergeId != m_mergeId || m_mergeId < 0) return false;
+        if (o->m_mergeKey != m_mergeKey) return false;
         m_redo = o->m_redo;  // el último valor es el que se conserva al redo
         return true;
     }
@@ -219,5 +224,6 @@ private:
     std::function<void()> m_redo;
     std::function<void()> m_undo;
     int m_mergeId = -1;
+    QString m_mergeKey;
     bool m_skipFirstRedo = false;
 };
