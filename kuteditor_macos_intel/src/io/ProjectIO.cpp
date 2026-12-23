@@ -38,6 +38,29 @@ static QString resolveProjectPath(const QString &path) {
     return p;
 }
 
+
+// Directorio de extracción en DISCO (caché), no en /tmp: en muchas distros
+// /tmp es tmpfs (RAM) y un proyecto de 1.5 GB extraído allí consumía RAM,
+// provocaba swap, lentitud extrema y OOM. Además se limpian extracciones
+// huérfanas de sesiones anteriores que murieron sin borrar su carpeta.
+static QTemporaryDir *makeExtractDir() {
+    QString base = QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
+    if (base.isEmpty()) base = QDir::tempPath();
+    base += QStringLiteral("/extract");
+    QDir().mkpath(base);
+    static bool cleaned = false;
+    if (!cleaned) {
+        cleaned = true;
+        QDir b(base);
+        for (const QString &e : b.entryList(QDir::Dirs | QDir::NoDotAndDotDot))
+            QDir(b.filePath(e)).removeRecursively();
+        QDir t(QDir::tempPath());
+        for (const QString &e : t.entryList({QStringLiteral("KutEditor-*")}, QDir::Dirs | QDir::NoDotAndDotDot))
+            QDir(t.filePath(e)).removeRecursively();
+    }
+    return new QTemporaryDir(base + QStringLiteral("/proj-XXXXXX"));
+}
+
 // ============================================================================
 //  Construcción / estado
 // ============================================================================
@@ -886,7 +909,7 @@ bool ProjectIO::open(const QString &path)
     // Crear tempdir como miembro para que los archivos extraídos (portada,
     // WAVs) sigan vivos mientras el proyecto esté cargado. Se reemplaza al
     // abrir otro proyecto o llamar newProject().
-    m_extractDir.reset(new QTemporaryDir());
+    m_extractDir.reset(makeExtractDir());
     if (!m_extractDir->isValid()) {
         m_lastError = tr("No pude crear directorio temporal");
         m_extractDir.reset();
@@ -1123,7 +1146,7 @@ bool ProjectIO::recoverProject()
     QByteArray projectJson = f.readAll();
     f.close();
 
-    m_extractDir.reset(new QTemporaryDir());
+    m_extractDir.reset(makeExtractDir());
     if (!m_extractDir->isValid()) {
         m_lastError = tr("No pude crear directorio temporal");
         m_extractDir.reset();
