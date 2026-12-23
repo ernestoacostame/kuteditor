@@ -387,7 +387,7 @@ void CoreAudioManager::refreshDevices()
     CoreAudioDevice defIn;
     defIn.id = QString();
     defIn.name = QStringLiteral("default-input");
-    defIn.description = defInName.isEmpty() ? QStringLiteral("Entrada por defecto") : QStringLiteral("Entrada por defecto (%1)").arg(defInName);
+    defIn.description = defInName.isEmpty() ? tr("Entrada por defecto") : tr("Entrada por defecto (%1)").arg(defInName);
     defIn.isInput = true;
     defIn.channelCount = defInId != kAudioObjectUnknown ? getChannelCount(defInId, true) : 2;
     for (int c = 0; c < defIn.channelCount; ++c) {
@@ -401,7 +401,7 @@ void CoreAudioManager::refreshDevices()
     CoreAudioDevice defOut;
     defOut.id = QString();
     defOut.name = QStringLiteral("default-output");
-    defOut.description = defOutName.isEmpty() ? QStringLiteral("Salida por defecto") : QStringLiteral("Salida por defecto (%1)").arg(defOutName);
+    defOut.description = defOutName.isEmpty() ? tr("Salida por defecto") : tr("Salida por defecto (%1)").arg(defOutName);
     defOut.isInput = false;
     defOut.channelCount = defOutId != kAudioObjectUnknown ? getChannelCount(defOutId, false) : 2;
     for (int c = 0; c < defOut.channelCount; ++c) {

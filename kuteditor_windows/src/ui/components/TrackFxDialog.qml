@@ -228,15 +228,15 @@ Window {
                         active: fxDialog.selectedFx >= 0 && fxDialog.fxChain !== null
                         sourceComponent: {
                             if (!active) return null
-                            var name = fxDialog.fxChain ? fxDialog.fxChain.effectName(fxDialog.selectedFx) : ""
-                            if (name === "Compresor")           return compressorVisualComponent
-                            if (name === "Puerta de ruido")     return noiseGateVisualComponent
-                            if (name === "Ecualizador")          return equalizerVisualComponent
-                            if (name === "Reductor de ruido")    return denoiserVisualComponent
-                            if (name === "Deep Denoise")        return deepFilterComponent
-                            if (name === "Inversión de fase")    return phaseInvertComponent
-                            if (name === "Auto Duck")            return autoDuckComponent
-                            if (name === "Truncar silencio")     return silenceTrimComponent
+                            var key = fxDialog.fxChain ? fxDialog.fxChain.effectKey(fxDialog.selectedFx) : ""
+                            if (key === "Compresor")           return compressorVisualComponent
+                            if (key === "Puerta de ruido")     return noiseGateVisualComponent
+                            if (key === "Ecualizador")          return equalizerVisualComponent
+                            if (key === "Reductor de ruido")    return denoiserVisualComponent
+                            if (key === "Deep Denoise")        return deepFilterComponent
+                            if (key === "Inversión de fase")    return phaseInvertComponent
+                            if (key === "Auto Duck")            return autoDuckComponent
+                            if (key === "Truncar silencio")     return silenceTrimComponent
                             // Todos los demás usan FxKnobPanel genérico
                             return fxKnobComponent
                         }
@@ -335,8 +335,9 @@ Window {
         id: fxKnobComponent
         FxKnobPanel {
             property var _fx: fxDialog.fxChain ? fxDialog.fxChain.effectAt(fxDialog.selectedFx) : null
+            property string _key: fxDialog.fxChain ? fxDialog.fxChain.effectKey(fxDialog.selectedFx) : ""
             property string _name: fxDialog.fxChain ? fxDialog.fxChain.effectName(fxDialog.selectedFx) : ""
-            property var _cfg: fxKnobConfig(_name)
+            property var _cfg: fxKnobConfig(_key)
             fx: _fx
             fxName: _name
             knobs: _cfg.knobs
@@ -350,11 +351,11 @@ Window {
         FxKnobPanel {
             property var _fx: fxDialog.fxChain ? fxDialog.fxChain.effectAt(fxDialog.selectedFx) : null
             fx: _fx
-            fxName: "Inversión de fase"
+            fxName: qsTr("Inversión de fase")
             accentColor: "#e74c3c"
             knobs: [
-                {prop:"invertLeft",  label:"Invertir canal L", isBool:true},
-                {prop:"invertRight", label:"Invertir canal R", isBool:true}
+                {prop:"invertLeft",  label:qsTr("Invertir canal L"), isBool:true},
+                {prop:"invertRight", label:qsTr("Invertir canal R"), isBool:true}
             ]
         }
     }

@@ -152,7 +152,7 @@ void WasapiAudioManager::refreshDevices()
     WasapiDevice defIn;
     defIn.id = QString();
     defIn.name = QStringLiteral("default-input");
-    defIn.description = QStringLiteral("Entrada por defecto de Windows");
+    defIn.description = tr("Entrada por defecto de Windows");
     defIn.isInput = true;
     defIn.channelCount = 2;
     allInputs.append(defIn);
@@ -160,7 +160,7 @@ void WasapiAudioManager::refreshDevices()
     WasapiDevice defOut;
     defOut.id = QString();
     defOut.name = QStringLiteral("default-output");
-    defOut.description = QStringLiteral("Salida por defecto de Windows");
+    defOut.description = tr("Salida por defecto de Windows");
     defOut.isInput = false;
     defOut.channelCount = 2;
     allOutputs.append(defOut);

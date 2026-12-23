@@ -178,14 +178,38 @@ public:
     {
         QStringList out;
         for (int i = 0; i < m_chain.size(); ++i)
-            if (m_chain[i]->enabled()) out << m_names[i];
+            if (m_chain[i]->enabled()) out << effectName(i);
         return out;
     }
 
     /// Acceso por índice (para UI tipo lista)
     Q_INVOKABLE int effectCount() const { return m_chain.size(); }
-    Q_INVOKABLE QString effectName(int i) const {
+    /// Clave interna estable (usada en JSON y lógica de UI — no traducir)
+    Q_INVOKABLE QString effectKey(int i) const {
         return (i >= 0 && i < m_names.size()) ? m_names[i] : QString();
+    }
+    /// Nombre visible del efecto (traducido según idioma activo)
+    Q_INVOKABLE QString effectName(int i) const {
+        switch (i) {
+            case 0:  return tr("Ganancia (Trim)");
+            case 1:  return tr("Inversión de fase");
+            case 2:  return tr("Filtro paso alto");
+            case 3:  return tr("Filtro paso bajo");
+            case 4:  return tr("Filtro Notch");
+            case 5:  return tr("Reductor de ruido");
+            case 6:  return tr("Deep Denoise");
+            case 7:  return tr("Puerta de ruido");
+            case 8:  return tr("Expansor");
+            case 9:  return tr("Compresor");
+            case 10: return tr("De-esser (Sibilantes)");
+            case 11: return tr("Ecualizador");
+            case 12: return tr("Ganancia automática");
+            case 13: return tr("Auto Duck");
+            case 14: return tr("Ensanchador estéreo");
+            case 15: return tr("Mezcla mono");
+            case 16: return tr("Limitador");
+            default: return (i >= 0 && i < m_names.size()) ? m_names[i] : QString();
+        }
     }
     Q_INVOKABLE bool effectEnabled(int i) const {
         return (i >= 0 && i < m_chain.size()) ? m_chain[i]->enabled() : false;

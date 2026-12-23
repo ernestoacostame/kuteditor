@@ -275,7 +275,10 @@ QVariant JackOutputsModel::data(const QModelIndex &index, int role) const
         case DeviceIdRole:          return d.id;
         case DeviceNameRole:        return d.name;
         case Qt::DisplayRole:
-        case DeviceDescriptionRole: return d.description;
+        case DeviceDescriptionRole:
+            if (d.id.isEmpty())
+                return tr("Salida por defecto (primer cliente físico)");
+            return d.description;
         case ChannelCountRole:      return d.channelCount;
     }
     return {};
@@ -329,8 +332,11 @@ QVariant JackManager::data(const QModelIndex &index, int role) const
     switch (role) {
         case DeviceIdRole:          return d.id;
         case DeviceNameRole:        return d.name;
-        case Qt::DisplayRole:       return d.description;
-        case DeviceDescriptionRole: return d.description;
+        case Qt::DisplayRole:
+        case DeviceDescriptionRole:
+            if (d.id.isEmpty())
+                return tr("Entrada por defecto (primer cliente físico)");
+            return d.description;
         case IsInputRole:           return d.isInput;
         case ChannelCountRole:      return d.channelCount;
     }
@@ -357,7 +363,7 @@ void JackManager::refreshDevices()
     JackDevice defIn;
     defIn.id = QString();
     defIn.name = QStringLiteral("default-input");
-    defIn.description = QStringLiteral("Entrada por defecto (primer cliente físico)");
+    defIn.description = tr("Entrada por defecto (primer cliente físico)");
     defIn.isInput = true;
     defIn.channelCount = 2;
     allInputs.append(defIn);
@@ -365,7 +371,7 @@ void JackManager::refreshDevices()
     JackDevice defOut;
     defOut.id = QString();
     defOut.name = QStringLiteral("default-output");
-    defOut.description = QStringLiteral("Salida por defecto (primer cliente físico)");
+    defOut.description = tr("Salida por defecto (primer cliente físico)");
     defOut.isInput = false;
     defOut.channelCount = 2;
     allOutputs.append(defOut);

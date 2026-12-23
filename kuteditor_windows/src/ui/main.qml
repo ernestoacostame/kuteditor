@@ -4154,7 +4154,7 @@ ApplicationWindow {
         FxKnobPanel {
             anchors.fill: parent
             fx: AudioEngine.trimGain
-            fxName: "Trim / Ganancia"
+            fxName: qsTr("Trim / Ganancia")
             accentColor: "#cccccc"
             knobs: [{prop:"gainDb", label:"GAIN", from:-24, to:24, unit:" dB", color:"#ffffff", decimals:1, defaultValue:0}]
         }
@@ -4271,7 +4271,7 @@ ApplicationWindow {
         FxKnobPanel {
             anchors.fill: parent
             fx: AudioEngine.monoMixer
-            fxName: "Mezcla mono"
+            fxName: qsTr("Mezcla mono")
             accentColor: "#95a5a6"
             knobs: []
         }
@@ -4290,7 +4290,7 @@ ApplicationWindow {
         FxKnobPanel {
             anchors.fill: parent
             fx: AudioEngine.stereoWidener
-            fxName: "Ensanchador estéreo"
+            fxName: qsTr("Ensanchador estéreo")
             accentColor: "#1abc9c"
             knobs: [{prop:"width", label:"WIDTH", from:0, to:2, unit:"", color:"#1abc9c", decimals:2, defaultValue:1.0}]
         }
@@ -4328,7 +4328,7 @@ ApplicationWindow {
         FxKnobPanel {
             anchors.fill: parent
             fx: AudioEngine.notchFilter
-            fxName: "Filtro Notch"
+            fxName: qsTr("Filtro Notch")
             accentColor: "#8e44ad"
             knobs: [
                 {prop:"frequency", label:"FREQ",  from:20, to:20000, unit:" Hz", color:"#9b59b6", decimals:0, defaultValue:1000},
@@ -4350,7 +4350,7 @@ ApplicationWindow {
         FxKnobPanel {
             anchors.fill: parent
             fx: AudioEngine.deEsser
-            fxName: "De-esser"
+            fxName: qsTr("De-esser")
             accentColor: "#f1c40f"
             knobs: [
                 {prop:"frequency",   label:"FREQ",    from:2000, to:12000, unit:" Hz", color:"#f1c40f", decimals:0, defaultValue:6000},
@@ -4376,7 +4376,7 @@ ApplicationWindow {
         FxKnobPanel {
             anchors.fill: parent
             fx: AudioEngine.expander
-            fxName: "Expansor"
+            fxName: qsTr("Expansor")
             accentColor: "#9b59b6"
             knobs: [
                 {prop:"thresholdDb", label:"THRESH",  from:-80, to:0,   unit:" dB", color:"#9b59b6", decimals:0, defaultValue:-40},
@@ -4402,7 +4402,7 @@ ApplicationWindow {
         FxKnobPanel {
             anchors.fill: parent
             fx: AudioEngine.autoGain
-            fxName: "Ganancia automática"
+            fxName: qsTr("Ganancia automática")
             accentColor: "#2ecc71"
             knobs: [
                 {prop:"targetDb",   label:"TARGET",   from:-30, to:0,    unit:" dB", color:"#2ecc71", decimals:0, defaultValue:-18},
@@ -5044,7 +5044,7 @@ ApplicationWindow {
                     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor
                         onClicked: AudioEngine.limiterEnabled = !AudioEngine.limiterEnabled }
                 }
-                Label { text: "Limitador Master"; color: "#e8eaed"; font.bold: true; font.pixelSize: 13
+                Label { text: qsTr("Limitador Master"); color: "#e8eaed"; font.bold: true; font.pixelSize: 13
                     anchors.verticalCenter: parent.children[0].verticalCenter }
             }
 
