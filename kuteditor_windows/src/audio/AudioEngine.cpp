@@ -255,17 +255,27 @@ void AudioEngine::record()
     }
 
     qint64 startFrame = m_playheadFrame.load(std::memory_order_relaxed);
-    {
-        QMutexLocker lock(&m_recordMutex);
-        m_recordStartFrame = startFrame;
-        m_samplesRecorded.store(0, std::memory_order_relaxed);
-        m_recordFramesWritten.clear();
-        for (int idx : armed) m_recordFramesWritten[idx] = 0;
-    }
+    m_recordStartFrame = startFrame;
+    m_samplesRecorded.store(0, std::memory_order_relaxed);
+
+    // Un ring SPSC preasignado por pista armada (~21 s de estéreo a 48 kHz:
+    // margen para que el hilo de volcado aguante crecimientos del buffer o
+    // un GUI ocupado sin perder audio). Se crean (y se tocan sus páginas)
+    // aquí, en el hilo GUI; el callback solo copia.
+    constexpr std::size_t kRingFloats = std::size_t(1) << 21;
+    auto session = std::make_unique<RecSession>();
+    session->startFrame = startFrame;
+    for (int idx : armed)
+        session->rings.push_back(std::make_unique<RecordRing>(idx, CHANNELS, kRingFloats));
 
     for (int idx : armed) {
         m_trackModel->beginRecording(idx, startFrame, SAMPLE_RATE, CHANNELS);
     }
+
+    RecSession *s = session.get();
+    m_recSessionOwner = std::move(session);
+    m_recDrainThread = std::thread([this, s]() { recDrainLoop(s); });
+    m_recSession.store(s, std::memory_order_seq_cst);
 
     m_state = State::Recording;
     m_monitoring = false;
@@ -289,15 +299,25 @@ void AudioEngine::stop()
 
     if (prev == State::Recording) {
         int maxFramesRec = 0;
-        qint64 startFrameRec = 0;
-        {
-            QMutexLocker lock(&m_recordMutex);
-            startFrameRec = m_recordStartFrame;
-            for (auto it = m_recordFramesWritten.constBegin();
-                 it != m_recordFramesWritten.constEnd(); ++it) {
-                maxFramesRec = std::max(maxFramesRec, it.value());
+        const qint64 startFrameRec = m_recordStartFrame;
+        qint64 droppedFrames = 0, droppedBlocks = 0;
+        if (m_recSessionOwner) {
+            for (const auto &r : m_recSessionOwner->rings) {
+                maxFramesRec = std::max(maxFramesRec,
+                    int(r->framesDelivered.load(std::memory_order_relaxed)));
             }
-            m_recordFramesWritten.clear();
+        }
+
+        // Vacía los rings por completo (sin perder la cola) antes de cerrar
+        // las tomas.
+        stopRecordingPipeline();
+        if (m_recSessionOwner) {
+            for (const auto &r : m_recSessionOwner->rings) {
+                maxFramesRec = std::max(maxFramesRec,
+                    int(r->framesDelivered.load(std::memory_order_relaxed)));
+                droppedFrames += r->droppedFrames.load(std::memory_order_relaxed);
+                droppedBlocks += r->droppedBlocks.load(std::memory_order_relaxed);
+            }
         }
 
         if (m_trackModel) {
@@ -307,6 +327,14 @@ void AudioEngine::stop()
             const int maxFrames = totalFrames();
             m_totalTime = double(maxFrames) / SAMPLE_RATE;
             emit totalTimeChanged();
+        }
+        m_recSessionOwner.reset();
+
+        if (droppedFrames > 0) {
+            qWarning() << "[AudioEngine] Grabación: se descartaron" << droppedFrames
+                       << "frames en" << droppedBlocks
+                       << "bloques por desbordamiento del ring de entrada"
+                       << "(rellenados con silencio para mantener la sincronía)";
         }
 
         const qint64 finalFrame = startFrameRec + maxFramesRec;
@@ -433,17 +461,29 @@ void AudioEngine::onAudioInput(int trackIndex, const float *interleaved, int nFr
         sumR += r * r;
     }
 
-    // mixerSnapshot no asigna memoria (getTrackData construía un QVariantMap
-    // en cada callback).
-    const float gainTrack = m_trackModel->mixerSnapshot(trackIndex).gain;
-    peakL = std::min(1.0f, peakL * gainTrack);
-    peakR = std::min(1.0f, peakR * gainTrack);
+    // VU de la pista: necesita m_tracks, protegido por el mutex del modelo
+    // (que el GUI y el hilo de volcado pueden tener). Nunca bloquear aquí:
+    // tryLock una vez; si está ocupado se omite la medición de este bloque
+    // (la grabación de abajo no depende del lock).
+    TrackModel *tm = m_trackModel;
+    QRecursiveMutex &tmx = tm->audioMutex();
+    if (tmx.tryLock()) {
+        // mixerSnapshot no asigna memoria (getTrackData construía un QVariantMap
+        // en cada callback).
+        const float gainTrack = tm->mixerSnapshot(trackIndex).gain;
+        peakL = std::min(1.0f, peakL * gainTrack);
+        peakR = std::min(1.0f, peakR * gainTrack);
 
-    const float prevL = m_trackModel->getTrackLevelLeft(trackIndex);
-    const float prevR = m_trackModel->getTrackLevelRight(trackIndex);
-    const float smoothedL = (peakL > prevL) ? peakL : (prevL * 0.85f + peakL * 0.15f);
-    const float smoothedR = (peakR > prevR) ? peakR : (prevR * 0.85f + peakR * 0.15f);
-    m_trackModel->updateTrackLevel(trackIndex, smoothedL, smoothedR);
+        const float prevL = tm->getTrackLevelLeft(trackIndex);
+        const float prevR = tm->getTrackLevelRight(trackIndex);
+        const float smoothedL = (peakL > prevL) ? peakL : (prevL * 0.85f + peakL * 0.15f);
+        const float smoothedR = (peakR > prevR) ? peakR : (prevR * 0.85f + peakR * 0.15f);
+        tm->updateTrackLevel(trackIndex, smoothedL, smoothedR);
+        tmx.unlock();
+    } else {
+        peakL = std::min(1.0f, peakL);
+        peakR = std::min(1.0f, peakR);
+    }
 
     if (m_state.load(std::memory_order_acquire) != State::Recording) return;
 
@@ -451,31 +491,153 @@ void AudioEngine::onAudioInput(int trackIndex, const float *interleaved, int nFr
     atomicMaxFloat(m_peakAccumR, peakR);
     m_peakAccumValid.store(true, std::memory_order_relaxed);
 
-    qint64 startFrame;
-    int framesAlready;
-    {
-        QMutexLocker lock(&m_recordMutex);
-        auto it = m_recordFramesWritten.find(trackIndex);
-        if (it == m_recordFramesWritten.end()) return;
-        framesAlready = it.value();
-        startFrame = m_recordStartFrame + framesAlready;
-        it.value() += nFrames;
-        // Update the master sample counter AFTER data is committed
-        const qint64 totalNow = framesAlready + nFrames;
-        qint64 prevMax = m_samplesRecorded.load(std::memory_order_relaxed);
-        while (totalNow > prevMax && !m_samplesRecorded.compare_exchange_weak(prevMax, totalNow, std::memory_order_relaxed)) {
-            // Loop until updated or another thread set it higher
-        }
-    }
+    // Sin locks, sin asignaciones, sin señales: copiar el bloque al ring de
+    // la pista. El hilo de volcado lo escribe en la toma (writeSamplesAt).
+    struct RtUser {
+        std::atomic<int> &n;
+        explicit RtUser(std::atomic<int> &c) : n(c) { n.fetch_add(1, std::memory_order_seq_cst); }
+        ~RtUser() { n.fetch_sub(1, std::memory_order_seq_cst); }
+    } rtUser(m_recRtUsers);
+    RecSession *session = m_recSession.load(std::memory_order_seq_cst);
+    if (!session) return;
+    RecordRing *ring = session->ringFor(trackIndex);
+    if (!ring) return;
 
-    m_trackModel->writeSamplesAt(trackIndex, startFrame, interleaved, nFrames,
-                                 SAMPLE_RATE, CHANNELS);
+    // framesDelivered solo lo incrementa este productor (una pista = un
+    // dispositivo = un hilo de callback).
+    const qint64 framesAlready = ring->framesDelivered.load(std::memory_order_relaxed);
+    const qint64 startFrame = session->startFrame + framesAlready;
+    if (!ring->push(startFrame, interleaved, nFrames)) {
+        // Ring lleno: se descarta el bloque (el consumidor rellenará el hueco
+        // con silencio al llegar el siguiente, conservando la sincronía).
+        ring->droppedFrames.fetch_add(nFrames, std::memory_order_relaxed);
+        ring->droppedBlocks.fetch_add(1, std::memory_order_relaxed);
+        ring->lastBlockDropped.store(true, std::memory_order_relaxed);
+    } else {
+        ring->lastBlockDropped.store(false, std::memory_order_relaxed);
+    }
+    const qint64 totalNow = framesAlready + nFrames;
+    ring->framesDelivered.store(totalNow, std::memory_order_relaxed);
+
+    qint64 prevMax = m_samplesRecorded.load(std::memory_order_relaxed);
+    while (totalNow > prevMax && !m_samplesRecorded.compare_exchange_weak(prevMax, totalNow, std::memory_order_relaxed)) {
+        // Loop until updated or another thread set it higher
+    }
 
     const qint64 newHead = startFrame + nFrames;
     qint64 current = m_playheadFrame.load(std::memory_order_relaxed);
     while (newHead > current && !m_playheadFrame.compare_exchange_weak(current, newHead, std::memory_order_relaxed)) {
         // Loop until updated or another thread set it higher
     }
+}
+
+// =========================================================================
+//  Hilo de volcado de la grabación (consumidor de los RecordRing)
+// =========================================================================
+void AudioEngine::recDrainLoop(RecSession *s)
+{
+    std::vector<float> scratch;
+    // Bloques coalescidos de hasta ~0.5 s por llamada a writeSamplesAt.
+    scratch.reserve(std::size_t(SAMPLE_RATE / 2 + 8192) * CHANNELS);
+    while (true) {
+        bool stopping;
+        {
+            std::unique_lock<std::mutex> lk(s->cvMutex);
+            s->cv.wait_for(lk, std::chrono::milliseconds(10),
+                           [s]() { return s->stopRequested; });
+            stopping = s->stopRequested;
+        }
+        // stopRequested solo se activa cuando ya ningún callback puede
+        // escribir en los rings: este último vaciado no pierde la cola.
+        drainRecSession(s, scratch);
+        if (stopping) {
+            // Consolidar las tomas (recorta la reserva sobrante; la copia se
+            // hace aquí, fuera del hilo GUI y del mutex del modelo) antes de
+            // que finishRecording construya el mipmap definitivo.
+            if (TrackModel *tm = m_trackModel) {
+                for (const auto &r : s->rings) {
+                    // Si se descartaron bloques al final (overflow), completar
+                    // con silencio hasta lo entregado por el dispositivo: todas
+                    // las pistas de la toma terminan en el mismo frame.
+                    if (r->lastBlockDropped.load(std::memory_order_relaxed)) {
+                        const qint64 endFrame = s->startFrame +
+                            r->framesDelivered.load(std::memory_order_relaxed);
+                        const float zeros[CHANNELS] = {};
+                        if (endFrame > s->startFrame)
+                            tm->writeSamplesAt(r->trackIndex(), endFrame - 1, zeros, 1,
+                                               SAMPLE_RATE, r->channels());
+                    }
+                    tm->compactRecording(r->trackIndex());
+                }
+            }
+            break;
+        }
+    }
+}
+
+void AudioEngine::drainRecSession(RecSession *s, std::vector<float> &scratch)
+{
+    TrackModel *tm = m_trackModel;
+    if (!tm) return;
+    const std::size_t maxCoalesceFrames = SAMPLE_RATE / 2;
+
+    for (const auto &ringPtr : s->rings) {
+        RecordRing &ring = *ringPtr;
+        const int ch = ring.channels();
+        qint64 accStart = 0;
+        std::size_t accFrames = 0;
+
+        auto flush = [&]() {
+            if (accFrames == 0) return;
+            tm->writeSamplesAt(ring.trackIndex(), accStart, scratch.data(),
+                               int(accFrames), SAMPLE_RATE, ch);
+            accFrames = 0;
+        };
+
+        std::int64_t blkStart = 0;
+        int blkFrames = 0;
+        while (ring.peekHeader(blkStart, blkFrames)) {
+            if (blkFrames <= 0) {            // no debería ocurrir
+                ring.popBlock(nullptr, 0);
+                continue;
+            }
+            // Solo se unen bloques contiguos en la línea de tiempo; un hueco
+            // (overflow) se pasa tal cual a writeSamplesAt, que lo rellena.
+            if (accFrames > 0 &&
+                (blkStart != accStart + qint64(accFrames) ||
+                 accFrames + std::size_t(blkFrames) > maxCoalesceFrames)) {
+                flush();
+            }
+            if (accFrames == 0) accStart = blkStart;
+            const std::size_t needFloats = (accFrames + std::size_t(blkFrames)) * std::size_t(ch);
+            if (scratch.size() < needFloats) scratch.resize(needFloats);   // fuera del hilo RT
+            ring.popBlock(scratch.data() + accFrames * std::size_t(ch), blkFrames);
+            accFrames += std::size_t(blkFrames);
+        }
+        flush();
+    }
+}
+
+void AudioEngine::stopRecordingPipeline()
+{
+    // 1) Retirar la sesión del hilo RT y esperar a que ningún callback la use
+    //    (seq_cst con el fetch_add/load de onAudioInput: o el callback ve
+    //    nullptr, o aquí vemos su contador > 0).
+    m_recSession.store(nullptr, std::memory_order_seq_cst);
+    while (m_recRtUsers.load(std::memory_order_seq_cst) != 0)
+        std::this_thread::yield();
+
+    // 2) Parar el hilo de volcado tras un vaciado completo de los rings.
+    if (m_recSessionOwner) {
+        RecSession *s = m_recSessionOwner.get();
+        {
+            std::lock_guard<std::mutex> lk(s->cvMutex);
+            s->stopRequested = true;
+        }
+        s->cv.notify_all();
+    }
+    if (m_recDrainThread.joinable())
+        m_recDrainThread.join();
 }
 
 // =========================================================================

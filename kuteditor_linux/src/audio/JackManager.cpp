@@ -10,6 +10,8 @@
 #include <QSet>
 #include <algorithm>
 #include <cstring>
+#include <cmath>
+#include <vector>
 
 #ifdef HAVE_JACK
 #include <jack/jack.h>
@@ -37,7 +39,19 @@ struct JackManager::Impl {
         double resamplePhase = 0.0;
         float lastL = 0.0f;
         float lastR = 0.0f;
+        // Buffer interleaved preasignado en connectTrackInput (hilo GUI) para
+        // un trozo de kInputChunk frames de entrada (+ remuestreo): el
+        // callback no asigna memoria.
+        std::vector<float> scratch;
     };
+    // Frames de entrada procesados por trozo en el callback (cualquier tamaño
+    // de buffer JACK se trocea; no hace falta buffer_size_callback).
+    static constexpr int kInputChunk = 1024;
+    // Floats de scratch necesarios para un trozo a la tasa del servidor.
+    std::size_t scratchFloatsNeeded() const {
+        const double ratio = 48000.0 / double(sampleRate > 0 ? sampleRate : 48000);
+        return std::size_t(std::ceil(kInputChunk * ratio) + 8) * 2;
+    }
     QHash<int, TrackPorts> trackPorts;
 
     // Puertos de SALIDA globales para playback.
@@ -50,8 +64,8 @@ struct JackManager::Impl {
     float playbackLastR = 0.0f;
     QVector<float> playback48kBuf;
 
-    // Mutex que protege trackPorts desde el hilo UI. El hilo de audio lee
-    // sin bloquear (solo tamaños/pointers estables durante un callback).
+    // Mutex que protege trackPorts desde el hilo UI. El hilo de audio solo lo
+    // toma con tryLock (si el GUI lo tiene, se omite la entrada de ese bloque).
     QMutex portsMutex;
 #endif
 };
@@ -82,74 +96,72 @@ int on_process_impl(jack_nframes_t nframes, void *arg)
     auto *impl = static_cast<JackManager::Impl*>(arg);
     if (!impl || !impl->engine) return 0;
 
-    struct PendingInput {
-        int trackIdx;
-        QVector<float> data;
-    };
-    QVarLengthArray<PendingInput, 8> pendingInputs;
-    jack_port_t *snapOutL = nullptr;
-    jack_port_t *snapOutR = nullptr;
+    // outL/outR solo cambian con el cliente desactivado (start/stopAll).
+    jack_port_t *snapOutL = impl->outL;
+    jack_port_t *snapOutR = impl->outR;
 
-    {
-        QMutexLocker lock(&impl->portsMutex);
-
-        double R_in = double(impl->sampleRate) / 48000.0;
-        bool needsResampling = (impl->sampleRate != 48000);
+    // --- Entradas de pistas armadas: sin asignaciones ni bloqueos. Si el
+    // GUI está (des)conectando puertos, se omite la entrada de este bloque
+    // (onAudioInput solo hace tryLock del modelo y copia a un ring SPSC, así
+    // que mantener portsMutex durante la llamada no puede bloquear a nadie
+    // más que brevemente al GUI).
+    if (impl->portsMutex.tryLock()) {
+        const double R_in = double(impl->sampleRate) / 48000.0;
+        const bool needsResampling = (impl->sampleRate != 48000);
+        const std::size_t scratchNeed = impl->scratchFloatsNeeded();
 
         for (auto it = impl->trackPorts.begin(); it != impl->trackPorts.end(); ++it) {
             auto &tp = it.value();
             if (!tp.portL) continue;
+            if (tp.scratch.size() < scratchNeed) continue;   // no debería ocurrir
+            float *dst = tp.scratch.data();
+            const int trackIdx = it.key();
 
             const float *bufL = static_cast<const float*>(jack_port_get_buffer(tp.portL, nframes));
             const float *bufR = tp.portR
                 ? static_cast<const float*>(jack_port_get_buffer(tp.portR, nframes))
                 : bufL;
+            if (!bufL || !bufR) continue;
 
-            PendingInput pi;
-            pi.trackIdx = it.key();
+            for (jack_nframes_t off = 0; off < nframes; off += JackManager::Impl::kInputChunk) {
+                const int n = int(std::min<jack_nframes_t>(JackManager::Impl::kInputChunk, nframes - off));
+                const float *inL = bufL + off;
+                const float *inR = bufR + off;
+                int outFrames = 0;
 
-            if (needsResampling) {
-                QVarLengthArray<float, 4096> T_L(nframes + 1);
-                QVarLengthArray<float, 4096> T_R(nframes + 1);
-                T_L[0] = tp.lastL;
-                T_R[0] = tp.lastR;
-                std::memcpy(T_L.data() + 1, bufL, nframes * sizeof(float));
-                std::memcpy(T_R.data() + 1, bufR, nframes * sizeof(float));
-
-                double pos = tp.resamplePhase;
-                while (true) {
-                    int idx = static_cast<int>(std::floor(pos));
-                    if (idx >= static_cast<int>(nframes)) break;
-                    double frac = pos - idx;
-
-                    float l = (1.0f - frac) * T_L[idx] + frac * T_L[idx + 1];
-                    float r = (1.0f - frac) * T_R[idx] + frac * T_R[idx + 1];
-
-                    pi.data.append(l);
-                    pi.data.append(r);
-                    pos += R_in;
+                if (needsResampling) {
+                    // Interpolación lineal sobre T[0] = último sample del
+                    // trozo anterior, T[1..n] = trozo actual (sin copiarlo).
+                    const int maxOut = int(scratchNeed / 2);
+                    double pos = tp.resamplePhase;
+                    while (outFrames < maxOut) {
+                        const int idx = static_cast<int>(std::floor(pos));
+                        if (idx >= n) break;
+                        const float frac = float(pos - idx);
+                        const float l0 = idx == 0 ? tp.lastL : inL[idx - 1];
+                        const float r0 = idx == 0 ? tp.lastR : inR[idx - 1];
+                        const float l1 = inL[idx];
+                        const float r1 = inR[idx];
+                        dst[outFrames * 2 + 0] = (1.0f - frac) * l0 + frac * l1;
+                        dst[outFrames * 2 + 1] = (1.0f - frac) * r0 + frac * r1;
+                        ++outFrames;
+                        pos += R_in;
+                    }
+                    tp.lastL = inL[n - 1];
+                    tp.lastR = inR[n - 1];
+                    tp.resamplePhase = pos - n;
+                } else {
+                    for (int f = 0; f < n; ++f) {
+                        dst[f * 2 + 0] = inL[f];
+                        dst[f * 2 + 1] = inR[f];
+                    }
+                    outFrames = n;
                 }
-                tp.lastL = T_L[nframes];
-                tp.lastR = T_R[nframes];
-                tp.resamplePhase = pos - nframes;
-            } else {
-                pi.data.resize(nframes * 2);
-                for (jack_nframes_t f = 0; f < nframes; ++f) {
-                    pi.data[f * 2 + 0] = bufL[f];
-                    pi.data[f * 2 + 1] = bufR[f];
-                }
+                if (outFrames > 0)
+                    impl->engine->onAudioInput(trackIdx, dst, outFrames);
             }
-            pendingInputs.append(std::move(pi));
         }
-
-        snapOutL = impl->outL;
-        snapOutR = impl->outR;
-    }
-    // portsMutex is now released — safe to call into engine/trackModel.
-
-    // --- Entradas: pasar datos al engine
-    for (const auto &pi : pendingInputs) {
-        impl->engine->onAudioInput(pi.trackIdx, pi.data.constData(), pi.data.size() / 2);
+        impl->portsMutex.unlock();
     }
 
     // --- Salidas: pedir al engine que mezcle si está reproduciendo.
@@ -667,6 +679,10 @@ bool JackManager::start()
     m_impl->playbackLastL = 0.0f;
     m_impl->playbackLastR = 0.0f;
     m_impl->playback48kBuf.clear();
+    // Capacidad suficiente para el remuestreo de salida (crece dentro de la
+    // reserva en el callback; sin realloc en el hilo RT).
+    m_impl->playback48kBuf.reserve(
+        (int(std::ceil(m_impl->bufferSize * (48000.0 / std::max(1, m_impl->sampleRate)))) + 2048) * 2 * 2);
 
     m_running.store(true);
     emit runningChanged();
@@ -806,6 +822,8 @@ void JackManager::connectTrackInput(int trackIndex)
         tp.connectedTo.append(srcR);
     }
 
+    // Scratch del callback: se asigna aquí (hilo GUI), nunca en el RT.
+    tp.scratch.assign(m_impl->scratchFloatsNeeded(), 0.0f);
     {
         QMutexLocker lock(&m_impl->portsMutex);
         m_impl->trackPorts.insert(trackIndex, tp);

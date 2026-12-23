@@ -1039,29 +1039,35 @@ void CoreAudioManager::processInput(const QString &deviceId, void *ioData, uint3
     AudioBufferList *bufferList = static_cast<AudioBufferList*>(ioData);
     
     // Snapshot the routing info under the lock, then release before calling
-    // into the engine.  This avoids holding m_mutex while onAudioInput()
-    // acquires TrackModel::m_bufMutex (which would invert the lock order
-    // with connectTrackInput on the GUI thread).
+    // into the engine. RT thread: never block on m_mutex (the GUI holds it
+    // while (dis)connecting devices) — tryLock and skip this block's input if
+    // busy. The snapshot is a fixed-capacity stack array: no heap allocation.
     struct PendingInput {
         int trackIdx;
         int channelIndex;
         int mode;
     };
-    QVarLengthArray<PendingInput, 8> pending;
+    constexpr int kMaxPending = 32;
+    PendingInput pending[kMaxPending];
+    int pendingCount = 0;
     {
-        QMutexLocker lock(&m_mutex);
-        for (auto it = m_activeTracks.constBegin(); it != m_activeTracks.constEnd(); ++it) {
+        if (!m_mutex.tryLock()) return;
+        for (auto it = m_activeTracks.constBegin();
+             it != m_activeTracks.constEnd() && pendingCount < kMaxPending; ++it) {
             const auto &info = it.value();
             if (info.deviceId != deviceId) continue;
-            pending.append({it.key(), info.channelIndex, info.mode});
+            pending[pendingCount++] = {it.key(), info.channelIndex, info.mode};
         }
+        m_mutex.unlock();
     }
-    // m_mutex is now released — safe to call into engine/trackModel.
+    // m_mutex is now released — onAudioInput only try-locks the model and
+    // copies into the track's lock-free recording ring.
 
     constexpr int MAX_CHUNK = 1024;
     float interleaved[MAX_CHUNK * 2];
 
-    for (const auto &p : pending) {
+    for (int pi = 0; pi < pendingCount; ++pi) {
+        const PendingInput &p = pending[pi];
         int chIdx = p.channelIndex;
         if (chIdx < 0 || chIdx >= (int)bufferList->mNumberBuffers) {
             chIdx = 0;

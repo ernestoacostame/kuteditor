@@ -140,7 +140,31 @@ void AudioMipmap::appendSamples(const float *data, int nFrames) {
 
     const qint64 oldTotalFrames = m_totalFrames;
     m_totalFrames = m_channels > 0 ? m_samples.size() / m_channels : 0;
+    updateLevelsFrom(oldTotalFrames);
+}
 
+void AudioMipmap::appendLive(const float *base, qint64 floatCount,
+                             std::shared_ptr<void> owner) {
+    QMutexLocker lock(&m_mutex);
+    if (!base || floatCount < 0 || m_channels <= 0) return;
+    // Sin copia: los samples viven en el buffer de la toma (owner lo mantiene
+    // vivo aunque la toma se mueva a un buffer mayor).
+    if (!m_samples.isEmpty()) m_samples.clear();
+    m_extData = base;
+    if (m_extOwner.get() != owner.get()) m_extOwner = std::move(owner);
+
+    const qint64 oldTotalFrames = m_totalFrames;
+    m_totalFrames = floatCount / m_channels;
+    if (m_totalFrames < oldTotalFrames) {
+        // No debería ocurrir (la toma solo crece): recalcular desde cero.
+        for (auto &lv : m_levels) lv.peaks.clear();
+        updateLevelsFrom(0);
+        return;
+    }
+    updateLevelsFrom(oldTotalFrames);
+}
+
+void AudioMipmap::updateLevelsFrom(qint64 oldTotalFrames) {
     // Incrementally update mipmap level 0
     if (m_levels.isEmpty()) return; // Not yet computed
 

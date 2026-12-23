@@ -227,6 +227,9 @@ int main(int argc, char *argv[])
 
     const int rc = app.exec();
     wasapiAudioManager->stopAll();
+    // Cierra una toma en curso (vacía los rings y para el hilo de volcado)
+    // mientras TrackModel sigue vivo.
+    audioEngine->stop();
     return rc;
 }
 

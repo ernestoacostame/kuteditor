@@ -714,13 +714,16 @@ void WasapiAudioManager::runAudioThread()
 
 void WasapiAudioManager::processAudioIO()
 {
-    // We split the work into two phases:
-    // Phase 1 (under lock): interact with WASAPI COM objects and snapshot routing
-    // Phase 2 (no lock):    call into AudioEngine (playbackMix / onAudioInput)
-    // This avoids holding m_mutex while the engine acquires TrackModel::m_bufMutex,
-    // which would invert the lock order with connectTrackInput on the GUI thread.
-
-    // --- Phase 1: gather data under the lock ---
+    // Audio thread: no heap allocations and no blocking on m_mutex (the GUI
+    // holds it while (dis)connecting devices). If the lock is busy, skip this
+    // poll iteration: WASAPI keeps the captured packets queued and the render
+    // buffer simply gets filled on the next iteration (5 ms later).
+    //
+    // Phase 1 (under lock): interact with WASAPI COM objects and route the
+    //   captured packets to the armed tracks. onAudioInput() never blocks (it
+    //   only try-locks the TrackModel and copies into the track's lock-free
+    //   recording ring), so calling it here cannot invert lock order.
+    // Phase 2 (no lock): playbackMix + release of the render buffer.
     struct PendingPlayback {
         float *pFloatData;
         UINT32 avail;
@@ -728,23 +731,9 @@ void WasapiAudioManager::processAudioIO()
     };
     PendingPlayback playback = {nullptr, 0, nullptr};
 
-    struct CapturedChunk {
-        QVector<float> data;
-        UINT32 numFrames;
-    };
-    struct PendingInput {
-        int trackIdx;
-        int mode;
-        int channelIndex;
-        QVector<float> capturedData;
-        UINT32 numFrames;
-    };
-    QVector<PendingInput> pendingInputs;
-
+    if (!m_mutex.tryLock()) return;
     {
-        QMutexLocker lock(&m_mutex);
-
-        // 1. Renderizar salida de AudioEngine
+        // 1. Reservar el buffer de salida de AudioEngine
         IAudioClient *pOutClient = static_cast<IAudioClient*>(m_outClient);
         IAudioRenderClient *pOutRender = static_cast<IAudioRenderClient*>(m_outRender);
         if (pOutClient && pOutRender && m_engine) {
@@ -764,9 +753,12 @@ void WasapiAudioManager::processAudioIO()
             }
         }
 
-        // 2. Procesar captura para pistas armadas — read and route buffers
+        // 2. Procesar captura para pistas armadas: rutear cada paquete a sus
+        //    pistas en trozos sobre un buffer de pila (sin asignaciones).
+        constexpr UINT32 kChunk = 1024;
+        float routed[kChunk * 2];
         for (auto it = m_activeInputs.begin(); it != m_activeInputs.end(); ++it) {
-            QString devId = it.key();
+            const QString &devId = it.key();
             InputConnection *conn = it.value();
             if (!conn) continue;
 
@@ -782,43 +774,34 @@ void WasapiAudioManager::processAudioIO()
 
                 hr = pCapture->GetBuffer(&pData, &numFramesRead, &flags, nullptr, nullptr);
                 if (SUCCEEDED(hr) && numFramesRead > 0) {
-                    float *pFloatData = reinterpret_cast<float*>(pData);
+                    const float *pFloatData = (flags & AUDCLNT_BUFFERFLAGS_SILENT)
+                        ? nullptr : reinterpret_cast<const float*>(pData);
 
-                    // Asegurarse de tener buffer de ruteo suficiente
-                    if (conn->tempBuffer.size() < static_cast<int>(numFramesRead * 2)) {
-                        conn->tempBuffer.resize(numFramesRead * 2);
-                    }
-
-                    if (flags & AUDCLNT_BUFFERFLAGS_SILENT) {
-                        std::fill(conn->tempBuffer.begin(), conn->tempBuffer.begin() + numFramesRead * 2, 0.0f);
-                    } else {
-                        std::copy(pFloatData, pFloatData + numFramesRead * 2, conn->tempBuffer.begin());
-                    }
-
-                    // Route to matching tracks — snapshot the routed data
                     for (auto tIt = m_activeTracks.constBegin(); tIt != m_activeTracks.constEnd(); ++tIt) {
-                        if (tIt.value().deviceId == devId) {
-                            PendingInput pi;
-                            pi.trackIdx = tIt.key();
-                            pi.mode = tIt.value().mode;
-                            pi.channelIndex = tIt.value().channelIndex;
-                            pi.numFrames = numFramesRead;
-                            pi.capturedData.resize(numFramesRead * 2);
+                        if (tIt.value().deviceId != devId) continue;
+                        const int trackIdx = tIt.key();
+                        const int mode = tIt.value().mode;
+                        const int startCh = tIt.value().channelIndex;
 
-                            int startCh = pi.channelIndex;
-                            if (pi.mode == 0) { // Estéreo
-                                for (UINT32 f = 0; f < numFramesRead; ++f) {
-                                    pi.capturedData[f * 2 + 0] = conn->tempBuffer[f * 2 + startCh];
-                                    pi.capturedData[f * 2 + 1] = conn->tempBuffer[f * 2 + startCh + 1];
+                        for (UINT32 off = 0; off < numFramesRead; off += kChunk) {
+                            const UINT32 n = std::min<UINT32>(kChunk, numFramesRead - off);
+                            if (!pFloatData) {
+                                std::fill(routed, routed + n * 2, 0.0f);
+                            } else if (mode == 0) { // Estéreo
+                                for (UINT32 f = 0; f < n; ++f) {
+                                    const UINT32 sf = off + f;
+                                    routed[f * 2 + 0] = pFloatData[sf * 2 + startCh];
+                                    routed[f * 2 + 1] = pFloatData[sf * 2 + startCh + 1];
                                 }
                             } else { // Mono
-                                for (UINT32 f = 0; f < numFramesRead; ++f) {
-                                    float sample = conn->tempBuffer[f * 2 + startCh];
-                                    pi.capturedData[f * 2 + 0] = sample;
-                                    pi.capturedData[f * 2 + 1] = sample;
+                                for (UINT32 f = 0; f < n; ++f) {
+                                    const float sample = pFloatData[(off + f) * 2 + startCh];
+                                    routed[f * 2 + 0] = sample;
+                                    routed[f * 2 + 1] = sample;
                                 }
                             }
-                            pendingInputs.append(std::move(pi));
+                            if (m_engine)
+                                m_engine->onAudioInput(trackIdx, routed, static_cast<int>(n));
                         }
                     }
 
@@ -828,18 +811,12 @@ void WasapiAudioManager::processAudioIO()
             }
         }
     }
-    // m_mutex is now released — safe to call into engine/trackModel.
+    m_mutex.unlock();
 
-    // --- Phase 2: call into the engine without holding m_mutex ---
+    // --- Phase 2: mezcla de salida sin m_mutex ---
     if (playback.pFloatData && m_engine) {
         m_engine->playbackMix(playback.pFloatData, static_cast<int>(playback.avail));
         static_cast<IAudioRenderClient*>(playback.pOutRender)->ReleaseBuffer(playback.avail, 0);
-    }
-
-    for (const auto &pi : pendingInputs) {
-        if (m_engine) {
-            m_engine->onAudioInput(pi.trackIdx, pi.capturedData.constData(), static_cast<int>(pi.numFrames));
-        }
     }
 }
 

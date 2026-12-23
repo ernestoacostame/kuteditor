@@ -180,14 +180,17 @@ public:
   Q_INVOKABLE QString trackDeviceId(int index) const;
 
   /**
-   * Escribe samples en la pista, empezando en startFrame (línea temporal
-   * absoluta del proyecto). Si la pista está marcada como "en grabación"
-   * (beginRecording), los samples se añaden a ese source y el clip se
-   * extiende. En caso contrario, se crea un source+clip nuevo para este
-   * chunk (escenario no esperado en uso normal pero seguro).
+   * Escribe samples en el clip en grabación de la pista, en startFrame
+   * (línea temporal absoluta del proyecto; los huecos se rellenan con
+   * silencio). Se llama desde el hilo de volcado de AudioEngine, nunca desde
+   * el callback de audio. Si la pista no está grabando, se descarta.
    */
   void writeSamplesAt(int index, qint64 startFrame, const float *interleaved,
                       int nFrames, int sampleRate, int channels);
+
+  /// Hilo de volcado, al final de la toma: recorta la reserva sobrante del
+  /// buffer de la toma (copia fuera del mutex).
+  void compactRecording(int index);
 
   /**
    * Marca el inicio de una toma de grabación en la pista.
@@ -630,8 +633,8 @@ private:
   // Conecta TrackFxChain::changed -> checkRNNoiseProcessing (DeNoiser offline).
   void connectFxChain(TrackFxChain *fx);
 
-  // writeSamplesAt (hilo de audio) marca que hay cambios de grabación en vivo;
-  // flushLiveRecordingUpdates (hilo GUI) emite las señales.
+  // writeSamplesAt (hilo de volcado de la grabación) marca que hay cambios de
+  // grabación en vivo; flushLiveRecordingUpdates (hilo GUI) emite las señales.
   std::atomic<bool> m_liveRecDirty{false};
 
   QVector<Track> m_tracks;

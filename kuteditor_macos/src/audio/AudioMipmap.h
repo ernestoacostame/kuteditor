@@ -73,6 +73,15 @@ public:
     void appendSamples(const float *data, int nFrames);
 
     /**
+     * Live recording without a second copy: the samples live in the take's
+     * buffer (`base`, `floatCount` interleaved floats, kept alive by `owner`).
+     * Updates the LOD levels for the newly appended range only. Call from the
+     * recording drain thread after each append (base may change when the take
+     * grows into a new buffer).
+     */
+    void appendLive(const float *base, qint64 floatCount, std::shared_ptr<void> owner);
+
+    /**
      * Initialize for live recording: sets channels, sampleRate, creates empty
      * LOD levels, and marks ready immediately so appendSamples() works from
      * the very first audio chunk.
@@ -110,6 +119,9 @@ signals:
 private:
     void calculateMipmaps();
     AudioPeak getRawPeak(qint64 start, qint64 end, int channel) const;
+    // Recalcula los bloques de los niveles desde oldTotalFrames hasta
+    // m_totalFrames. Requiere m_mutex.
+    void updateLevelsFrom(qint64 oldTotalFrames);
 
     /// Get a single sample value. Thread-safe only when called under m_mutex.
     float getSample(qint64 frame, int channel) const;

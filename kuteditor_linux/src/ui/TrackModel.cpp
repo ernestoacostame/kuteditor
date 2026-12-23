@@ -914,6 +914,9 @@ void TrackModel::updateSourcePeaksInRange(AudioSource &src, qint64 fromFrame,
 // ============================================================================
 //  Grabación: begin / write / finish
 // ============================================================================
+// Reserva inicial de cada toma (segundos).
+static constexpr int kRecReserveInitialSec = 120;
+
 int TrackModel::beginRecording(int index, qint64 startFrame, int sampleRate,
                                int channels) {
   if (!isValidIndex(index))
@@ -931,6 +934,9 @@ int TrackModel::beginRecording(int index, qint64 startFrame, int sampleRate,
     // Create mipmap immediately so the waveform can render during recording
     src.mipmap = std::make_shared<AudioMipmap>();
     src.mipmap->setLiveParams(channels, sampleRate);
+    // Reserva inicial (~2 min): el hilo de volcado crece la toma de forma
+    // geométrica y fuera del mutex (writeSamplesAt); nunca en el hilo RT.
+    src.samplesVec().reserve(qsizetype(kRecReserveInitialSec) * sampleRate * channels);
     t.sources.append(src);
     const int sourceIdx = t.sources.size() - 1;
 
@@ -1001,68 +1007,190 @@ void TrackModel::finishRecording(int index) {
   emitRowChanged(index, {DurationRole, HasAudioRole});
 }
 
+// Capacidad a la que crecer una toma en grabación: +50 % (mínimo +5 min).
+static qsizetype recGrowCapacity(qsizetype cap, qsizetype need, int sampleRate,
+                                 int channels) {
+  const qsizetype minStep = qsizetype(300) * sampleRate * channels;
+  return std::max(need, cap + std::max(cap / 2, minStep));
+}
+
+// Se llama desde el hilo de volcado de AudioEngine (NUNCA desde el callback de
+// audio). Extiende el clip en grabación con los samples dados, colocados en
+// startFrame (línea de tiempo absoluta). Si startFrame va por delante del
+// final del clip (bloques descartados por overflow, o un seek), el hueco se
+// rellena con silencio. Cuando la reserva se agota, la toma se copia a un
+// buffer mayor FUERA del mutex y se intercambia bajo él, para no bloquear
+// al GUI ni al hilo de audio durante la copia (que crece con la toma).
 void TrackModel::writeSamplesAt(int index, qint64 startFrame,
                                 const float *interleaved, int nFrames,
                                 int sampleRate, int channels) {
-  if (!interleaved || nFrames <= 0)
+  Q_UNUSED(sampleRate);
+  if (!interleaved || nFrames <= 0 || channels <= 0)
     return;
 
+  for (int attempt = 0; attempt < 3; ++attempt) {
+    // Crecimiento pendiente (se hace fuera del lock)
+    std::shared_ptr<QVector<float>> growFrom;
+    qsizetype growCopy = 0;
+    qsizetype growCap = 0;
+    // Actualización del mipmap (fuera del lock: su mutex lo toma el GUI)
+    std::shared_ptr<AudioMipmap> mip;
+    std::shared_ptr<QVector<float>> owner;
+    const float *base = nullptr;
+    qsizetype totalFloats = 0;
+
+    {
+      QMutexLocker lock(&m_bufMutex);
+      if (!isValidIndex(index))
+        return;
+      Track &t = m_tracks[index];
+      // Si la grabación no está activa (o ya finalizó), descartar.
+      if (t.recordingClipIdx < 0 || t.recordingClipIdx >= t.clips.size())
+        return;
+      Clip &c = t.clips[t.recordingClipIdx];
+      if (c.sourceIdx < 0 || c.sourceIdx >= t.sources.size())
+        return;
+      AudioSource &src = t.sources[c.sourceIdx];
+      if (src.isMmapped() || src.channels != channels)
+        return;
+
+      // startFrame debería coincidir con la continuación del clip
+      // (timelineStart + length). Si va por delante, rellenar con ceros.
+      const qint64 expectedNext = c.timelineStart + c.length;
+      const qint64 gap = startFrame > expectedNext ? startFrame - expectedNext : 0;
+
+      QVector<float> &vec = src.samplesVec();
+      const qsizetype old = vec.size();
+      const qsizetype need = old + qsizetype(gap + nFrames) * channels;
+
+      if (need > vec.capacity() || !vec.isDetached()) {
+        const qsizetype newCap =
+            recGrowCapacity(vec.capacity(), need, src.sampleRate, channels);
+        if (attempt < 2) {
+          growFrom = src.samples;
+          growCopy = old;
+          growCap = newCap;
+        } else {
+          vec.reserve(newCap);   // último recurso: crecer bajo el lock
+        }
+      }
+
+      if (!growFrom) {
+        vec.resize(need);   // dentro de la capacidad: sin realloc; ceros en el hueco
+        std::memcpy(vec.data() + old + qsizetype(gap) * channels, interleaved,
+                    sizeof(float) * size_t(nFrames) * size_t(channels));
+        c.length += gap + nFrames;
+
+        if (m_recoveryWorker) {
+          if (gap > 0)
+            m_recoveryWorker->queueWrite(index, c.sourceIdx,
+                                         vec.constData() + old,
+                                         int(gap * channels));
+          m_recoveryWorker->queueWrite(index, c.sourceIdx, interleaved,
+                                       nFrames * channels);
+        }
+
+        // Peaks incrementales solo en el nuevo rango.
+        const qint64 newFrameCountInSrc = need / channels;
+        updateSourcePeaksInRange(src, old / channels, newFrameCountInSrc);
+
+        invalidateFlatCache(t);
+
+        mip = src.mipmap;
+        owner = src.samples;
+        base = vec.constData();
+        totalFloats = need;
+      }
+    }
+
+    if (growFrom) {
+      // Copia del contenido actual a un buffer mayor, sin el mutex: este
+      // hilo es el único que añade samples a la toma.
+      auto nv = std::make_shared<QVector<float>>();
+      nv->reserve(growCap);
+      nv->resize(growCopy);
+      if (growCopy > 0)
+        std::memcpy(nv->data(), growFrom->constData(), size_t(growCopy) * sizeof(float));
+      QMutexLocker lock(&m_bufMutex);
+      if (isValidIndex(index)) {
+        Track &t = m_tracks[index];
+        if (t.recordingClipIdx >= 0 && t.recordingClipIdx < t.clips.size()) {
+          const Clip &c = t.clips[t.recordingClipIdx];
+          if (c.sourceIdx >= 0 && c.sourceIdx < t.sources.size()) {
+            AudioSource &src = t.sources[c.sourceIdx];
+            // Solo si nadie tocó la toma mientras copìiábamos.
+            if (src.samples == growFrom && growFrom->size() == growCopy) {
+              src.samples = std::move(nv);
+              invalidateFlatCache(t);
+            }
+          }
+        }
+      }
+      continue;   // reintentar el append con la nueva capacidad
+    }
+
+    // El mipmap apunta al buffer de la toma (sin segunda copia); owner lo
+    // mantiene vivo si la toma se muda a un buffer mayor.
+    if (mip && base)
+      mip->appendLive(base, totalFloats, std::move(owner));
+    break;
+  }
+
+  // NO emitir señales de modelo aquí (hilo de volcado): AudioEngine::
+  // onUpdateTimer llama a flushLiveRecordingUpdates() en el hilo GUI.
+  m_liveRecDirty.store(true, std::memory_order_release);
+}
+
+// Hilo de volcado, al terminar la toma: recorta la reserva sobrante (hasta
+// +50 %) copiando fuera del mutex, para no retener memoria tras grabar.
+void TrackModel::compactRecording(int index) {
+  std::shared_ptr<QVector<float>> from;
+  qsizetype size = 0;
+  {
+    QMutexLocker lock(&m_bufMutex);
+    if (!isValidIndex(index))
+      return;
+    const Track &t = m_tracks[index];
+    if (t.recordingClipIdx < 0 || t.recordingClipIdx >= t.clips.size())
+      return;
+    const Clip &c = t.clips[t.recordingClipIdx];
+    if (c.sourceIdx < 0 || c.sourceIdx >= t.sources.size())
+      return;
+    const AudioSource &src = t.sources[c.sourceIdx];
+    if (!src.samples || src.isMmapped())
+      return;
+    size = src.samples->size();
+    const qsizetype waste = src.samples->capacity() - size;
+    // Menos de ~16 MB sin usar: no compensa la copia.
+    if (waste * qsizetype(sizeof(float)) < (qsizetype(16) << 20))
+      return;
+    from = src.samples;
+  }
+  auto nv = std::make_shared<QVector<float>>();
+  nv->reserve(size);
+  nv->resize(size);
+  if (size > 0)
+    std::memcpy(nv->data(), from->constData(), size_t(size) * sizeof(float));
+  std::shared_ptr<AudioMipmap> mip;
   {
     QMutexLocker lock(&m_bufMutex);
     if (!isValidIndex(index))
       return;
     Track &t = m_tracks[index];
-
-    // Caso 1: hay un clip en grabación → extenderlo.
-    if (t.recordingClipIdx >= 0 && t.recordingClipIdx < t.clips.size()) {
-      Clip &c = t.clips[t.recordingClipIdx];
-      if (c.sourceIdx >= 0 && c.sourceIdx < t.sources.size()) {
-        AudioSource &src = t.sources[c.sourceIdx];
-
-        // Verificar que startFrame coincide con la continuación
-        // esperada del clip (timelineStart + length).
-        const qint64 expectedNext = c.timelineStart + c.length;
-        if (startFrame != expectedNext) {
-          // Desincronizado (p. ej. seek durante grab). Rellenar con
-          // ceros hasta ajustarnos, pero no debería pasar en uso
-          // normal.
-          if (startFrame > expectedNext) {
-            const qint64 gap = startFrame - expectedNext;
-            src.samplesVec().resize(src.samplesVec().size() + gap * channels);
-            c.length += gap;
-          }
-        }
-
-        const int old = src.samplesVec().size();
-        src.samplesVec().resize(old + nFrames * channels);
-        std::memcpy(src.samplesVec().data() + old, interleaved,
-                    sizeof(float) * nFrames * channels);
-        c.length += nFrames;
-
-        if (m_recoveryWorker) {
-          m_recoveryWorker->queueWrite(index, c.sourceIdx, interleaved, nFrames * channels);
-        }
-
-        // Peaks incrementales solo en el nuevo rango.
-        const qint64 newFrameCountInSrc = src.samplesVec().size() / channels;
-        updateSourcePeaksInRange(src, newFrameCountInSrc - nFrames,
-                                 newFrameCountInSrc);
-
-        // Incrementally update mipmap for live waveform rendering
-        if (src.mipmap) {
-          src.mipmap->appendSamples(interleaved, nFrames);
-        }
-
-        invalidateFlatCache(t);
-      }
-    }
-    // Si la grabación no está activa (o ya finalizó), descartar buffers sobrantes en tránsito.
+    if (t.recordingClipIdx < 0 || t.recordingClipIdx >= t.clips.size())
+      return;
+    const Clip &c = t.clips[t.recordingClipIdx];
+    if (c.sourceIdx < 0 || c.sourceIdx >= t.sources.size())
+      return;
+    AudioSource &src = t.sources[c.sourceIdx];
+    if (src.samples != from || from->size() != size)
+      return;
+    src.samples = nv;
+    invalidateFlatCache(t);
+    mip = src.mipmap;
   }
-
-  // Se llama desde el hilo de audio: NO emitir señales de modelo aquí
-  // (deben salir del hilo del modelo y cada emit encola eventos con malloc).
-  // AudioEngine::onUpdateTimer llama a flushLiveRecordingUpdates().
-  m_liveRecDirty.store(true, std::memory_order_release);
+  if (mip)
+    mip->appendLive(nv->constData(), size, nv);
 }
 
 void TrackModel::flushLiveRecordingUpdates() {
@@ -3228,10 +3356,14 @@ bool TrackModel::isSourceRecording(int trackIndex, int sourceIdx) const {
 }
 
 void TrackModel::stopRecoveryWorker() {
-  if (m_recoveryWorker) {
-    delete m_recoveryWorker;
+  // El hilo de volcado de la grabación usa m_recoveryWorker bajo m_bufMutex.
+  RecoveryWorker *w = nullptr;
+  {
+    QMutexLocker lock(&m_bufMutex);
+    w = m_recoveryWorker;
     m_recoveryWorker = nullptr;
   }
+  delete w;
 }
 
 QVariantMap TrackModel::getSourceSamples(int trackIndex, int sourceIdx) const {

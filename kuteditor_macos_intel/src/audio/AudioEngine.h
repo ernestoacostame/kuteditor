@@ -8,6 +8,12 @@
 #include <QElapsedTimer>
 #include <memory>
 #include <atomic>
+#include <condition_variable>
+#include <mutex>
+#include <thread>
+#include <vector>
+
+#include "RecordRing.h"
 
 #include "fx/MasterEffect.h"
 #include "fx/CompressorEffect.h"
@@ -216,10 +222,36 @@ private:
     TrackModel *m_trackModel = nullptr;
 
     // --- Grabación ---
-    mutable QMutex m_recordMutex;
-    qint64 m_recordStartFrame = 0;
+    // Ruta RT-safe: el callback de audio solo copia cada bloque de entrada en
+    // el RecordRing (SPSC, preasignado) de su pista. Un hilo de volcado
+    // (m_recDrainThread) vacía los rings y llama a TrackModel::writeSamplesAt
+    // (crecimiento del buffer, mipmap, peaks, recovery) fuera del hilo RT.
+    struct RecSession {
+        qint64 startFrame = 0;
+        std::vector<std::unique_ptr<RecordRing>> rings;   // fijo durante la toma
+        RecordRing *ringFor(int trackIndex) const {
+            for (const auto &r : rings)
+                if (r->trackIndex() == trackIndex) return r.get();
+            return nullptr;
+        }
+        // Control del hilo de volcado
+        std::mutex cvMutex;
+        std::condition_variable cv;
+        bool stopRequested = false;   // protegido por cvMutex
+    };
+    // Publicado al hilo RT (seq_cst junto con m_recRtUsers: el GUI lo retira
+    // y espera a que ningún callback lo esté usando antes de liberarlo).
+    std::atomic<RecSession*> m_recSession{nullptr};
+    std::atomic<int> m_recRtUsers{0};
+    std::unique_ptr<RecSession> m_recSessionOwner;    // solo hilo GUI
+    std::thread m_recDrainThread;
+    qint64 m_recordStartFrame = 0;                    // solo hilo GUI
     std::atomic<qint64> m_samplesRecorded{0};
-    QHash<int, int> m_recordFramesWritten;
+
+    void recDrainLoop(RecSession *s);
+    void drainRecSession(RecSession *s, std::vector<float> &scratch);
+    // Retira la sesión del hilo RT, vacía los rings y para el hilo de volcado.
+    void stopRecordingPipeline();
 
     // --- Playback ---
     mutable QMutex m_playbackMutex;
