@@ -419,7 +419,7 @@ jobs:
             -DCMAKE_INSTALL_PREFIX=/usr/local
           cmake --build /tmp/whisper-build --parallel
           cmake --install /tmp/whisper-build
-          sed -i '' 's|-lwhisper.*|-lwhisper -lggml -lggml-base -lggml-cpu -lm -lpthread|' /usr/local/lib/pkgconfig/whisper.pc 2>/dev/null || true
+          sed -i '' 's|-lwhisper.*|-lwhisper -lggml -lggml-base -lggml-cpu -lm -lpthread -Wl,-framework,Accelerate|' /usr/local/lib/pkgconfig/whisper.pc 2>/dev/null || true
 
       - name: Install Qt6
         uses: jurplel/install-qt-action@v4
