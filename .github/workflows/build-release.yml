@@ -332,13 +332,9 @@ jobs:
         env:
           HOMEBREW_NO_AUTO_UPDATE: "1"
           HOMEBREW_NO_INSTALL_UPGRADE: "1"
-        run: brew install pkg-config libsamplerate taglib whisper-cpp
-
-      - name: Install Homebrew dependencies
-        env:
-          HOMEBREW_NO_AUTO_UPDATE: "1"
-          HOMEBREW_NO_INSTALL_UPGRADE: "1"
-        run: brew install pkg-config libsamplerate taglib whisper-cpp
+        run: |
+          command -v pkg-config >/dev/null 2>&1 || brew install pkg-config
+          brew install libsamplerate taglib whisper-cpp
 
       - name: Install Qt6
         uses: jurplel/install-qt-action@v4
@@ -397,6 +393,7 @@ jobs:
   macos-intel:
     needs: version
     runs-on: macos-15-intel
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v6
 
@@ -404,7 +401,25 @@ jobs:
         env:
           HOMEBREW_NO_AUTO_UPDATE: "1"
           HOMEBREW_NO_INSTALL_UPGRADE: "1"
-        run: brew install pkg-config libsamplerate taglib whisper-cpp
+        run: |
+          command -v pkg-config >/dev/null 2>&1 || brew install pkg-config
+          brew install libsamplerate taglib
+
+      - name: Build & Install whisper.cpp (static)
+        run: |
+          git clone --depth 1 https://github.com/ggml-org/whisper.cpp.git /tmp/whisper-src
+          cmake -S /tmp/whisper-src -B /tmp/whisper-build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_SHARED_LIBS=OFF \
+            -DWHISPER_BUILD_EXAMPLES=OFF \
+            -DWHISPER_BUILD_TESTS=OFF \
+            -DWHISPER_SDL2=OFF \
+            -DGGML_METAL=OFF \
+            -DGGML_BLAS=OFF \
+            -DCMAKE_INSTALL_PREFIX=/usr/local
+          cmake --build /tmp/whisper-build --parallel
+          cmake --install /tmp/whisper-build
+          sed -i '' 's|-lwhisper.*|-lwhisper -lggml -lggml-base -lggml-cpu -lm -lpthread|' /usr/local/lib/pkgconfig/whisper.pc 2>/dev/null || true
 
       - name: Install Qt6
         uses: jurplel/install-qt-action@v4
