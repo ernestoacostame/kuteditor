@@ -408,13 +408,18 @@ AudioPeak AudioMipmap::getPeak(qint64 startFrame, qint64 endFrame, int channel) 
         return getRawPeak(startFrame, endFrame, channel);
     }
 
-    // ---------------------------------------------------------------
-    //  Three-phase scan for accuracy at block boundaries:
-    //  1. Head: raw samples from startFrame to the first aligned block boundary
-    //  2. Body: mipmap blocks entirely within the range
-    //  3. Tail: raw samples from the last aligned block boundary to endFrame
-    // ---------------------------------------------------------------
-    const Level &lv = m_levels[bestLevel];
+    const bool allowRaw = (bestLevel < 2);
+    return getPeakAtLevel(startFrame, endFrame, channel, bestLevel, allowRaw);
+}
+
+AudioPeak AudioMipmap::getPeakAtLevel(qint64 startFrame, qint64 endFrame, int channel,
+                                      int maxLevel, bool allowRaw) const {
+    if (startFrame >= endFrame) return {0.0f, 0.0f};
+    if (maxLevel < 0 || m_levels.isEmpty()) {
+        return allowRaw ? getRawPeak(startFrame, endFrame, channel) : AudioPeak{0.0f, 0.0f};
+    }
+
+    const Level &lv = m_levels[maxLevel];
     const int bs = lv.blockSize;
 
     // First full block that starts at or after startFrame
@@ -422,12 +427,34 @@ AudioPeak AudioMipmap::getPeak(qint64 startFrame, qint64 endFrame, int channel) 
     // Last full block that ends at or before endFrame
     qint64 lastFullBlock = endFrame / bs;
 
+    if (firstFullBlock > lastFullBlock) {
+        if (maxLevel > 0) {
+            return getPeakAtLevel(startFrame, endFrame, channel, maxLevel - 1, allowRaw);
+        }
+        if (allowRaw) {
+            return getRawPeak(startFrame, endFrame, channel);
+        }
+        qint64 b = startFrame / bs;
+        qint64 idx = b * m_channels + channel;
+        if (idx >= 0 && idx < lv.peaks.size()) return lv.peaks[idx];
+        return {0.0f, 0.0f};
+    }
+
     AudioPeak result = {-2.0f, 2.0f};
 
-    // Head: raw samples [startFrame, firstFullBlock * bs)
+    // Head: [startFrame, firstFullBlock * bs)
     if (firstFullBlock * bs > startFrame) {
         qint64 headEnd = std::min(firstFullBlock * bs, endFrame);
-        AudioPeak headPeak = getRawPeak(startFrame, headEnd, channel);
+        AudioPeak headPeak;
+        if (maxLevel > 0) {
+            headPeak = getPeakAtLevel(startFrame, headEnd, channel, maxLevel - 1, allowRaw);
+        } else if (allowRaw) {
+            headPeak = getRawPeak(startFrame, headEnd, channel);
+        } else {
+            qint64 b = startFrame / bs;
+            qint64 idx = b * m_channels + channel;
+            headPeak = (idx >= 0 && idx < lv.peaks.size()) ? lv.peaks[idx] : AudioPeak{0.0f, 0.0f};
+        }
         if (headPeak.max > result.max) result.max = headPeak.max;
         if (headPeak.min < result.min) result.min = headPeak.min;
     }
@@ -441,10 +468,19 @@ AudioPeak AudioMipmap::getPeak(qint64 startFrame, qint64 endFrame, int channel) 
         if (bp.min < result.min) result.min = bp.min;
     }
 
-    // Tail: raw samples [lastFullBlock * bs, endFrame)
+    // Tail: [lastFullBlock * bs, endFrame)
     if (lastFullBlock * bs < endFrame && lastFullBlock >= firstFullBlock) {
         qint64 tailStart = lastFullBlock * bs;
-        AudioPeak tailPeak = getRawPeak(tailStart, endFrame, channel);
+        AudioPeak tailPeak;
+        if (maxLevel > 0) {
+            tailPeak = getPeakAtLevel(tailStart, endFrame, channel, maxLevel - 1, allowRaw);
+        } else if (allowRaw) {
+            tailPeak = getRawPeak(tailStart, endFrame, channel);
+        } else {
+            qint64 b = tailStart / bs;
+            qint64 idx = b * m_channels + channel;
+            tailPeak = (idx >= 0 && idx < lv.peaks.size()) ? lv.peaks[idx] : AudioPeak{0.0f, 0.0f};
+        }
         if (tailPeak.max > result.max) result.max = tailPeak.max;
         if (tailPeak.min < result.min) result.min = tailPeak.min;
     }
@@ -490,40 +526,8 @@ void AudioMipmap::getPeaksBatch(const qint64 *starts, const qint64 *ends, int co
             continue;
         }
 
-        const Level &lv = m_levels[bestLevel];
-        const int bs = lv.blockSize;
-
-        qint64 firstFullBlock = (startFrame + bs - 1) / bs;
-        qint64 lastFullBlock = endFrame / bs;
-
-        AudioPeak result = {-2.0f, 2.0f};
-
-        if (firstFullBlock * bs > startFrame) {
-            qint64 headEnd = std::min(firstFullBlock * bs, endFrame);
-            AudioPeak headPeak = getRawPeak(startFrame, headEnd, channel);
-            if (headPeak.max > result.max) result.max = headPeak.max;
-            if (headPeak.min < result.min) result.min = headPeak.min;
-        }
-
-        for (qint64 b = firstFullBlock; b < lastFullBlock; ++b) {
-            qint64 idx = b * m_channels + channel;
-            if (idx >= lv.peaks.size()) break;
-            AudioPeak bp = lv.peaks[idx];
-            if (bp.max > result.max) result.max = bp.max;
-            if (bp.min < result.min) result.min = bp.min;
-        }
-
-        if (lastFullBlock * bs < endFrame && lastFullBlock >= firstFullBlock) {
-            qint64 tailStart = lastFullBlock * bs;
-            AudioPeak tailPeak = getRawPeak(tailStart, endFrame, channel);
-            if (tailPeak.max > result.max) result.max = tailPeak.max;
-            if (tailPeak.min < result.min) result.min = tailPeak.min;
-        }
-
-        if (result.max < -1.0f) result.max = 0.0f;
-        if (result.min >  1.0f) result.min = 0.0f;
-
-        outPeaks[i] = result;
+        const bool allowRaw = (bestLevel < 2);
+        outPeaks[i] = getPeakAtLevel(startFrame, endFrame, channel, bestLevel, allowRaw);
     }
 }
 

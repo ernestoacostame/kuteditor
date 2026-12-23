@@ -119,6 +119,8 @@ signals:
 private:
     void calculateMipmaps();
     AudioPeak getRawPeak(qint64 start, qint64 end, int channel) const;
+    AudioPeak getPeakAtLevel(qint64 startFrame, qint64 endFrame, int channel,
+                             int maxLevel, bool allowRaw) const;
     // Recalcula los bloques de los niveles desde oldTotalFrames hasta
     // m_totalFrames. Requiere m_mutex.
     void updateLevelsFrom(qint64 oldTotalFrames);

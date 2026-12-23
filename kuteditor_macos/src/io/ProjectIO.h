@@ -4,6 +4,7 @@
 #include <QString>
 #include <QVariantMap>
 #include <QPointer>
+#include <QFuture>
 #include <memory>
 
 class TrackModel;
@@ -90,6 +91,9 @@ private:
     bool m_dirty = false;
     bool m_suspendDirty = false;
     class QTimer *m_recoveryTimer = nullptr;
+    QFuture<void> m_recoveryFuture;
+    bool m_recoveryPending = false;
+    void waitForRecoveryBackup();
     QString recoveryDir() const;
     QByteArray buildProjectJsonForRecovery() const;
 

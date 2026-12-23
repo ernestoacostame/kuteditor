@@ -1315,6 +1315,12 @@ Rectangle {
                         readonly property bool isSelected:
                             appRoot.isClipSelected(trackRoot.trackIndex, index)
 
+                        readonly property bool isClipVisible:
+                            (clipRect.x + clipRect.width >= appRoot.timelineScrollX - 64) &&
+                            (clipRect.x <= appRoot.timelineScrollX + clipArea.width + 64)
+
+                        visible: isClipVisible || isGhostDragging
+
                         // Offset visual durante el drag (para preview).
                         property var ghostVisual: null
                         property bool isGhostDragging: false
@@ -1486,6 +1492,7 @@ Rectangle {
                                 visible: clipRect.width > 40
 
                                 x: {
+                                    if (!clipRect.isClipVisible) return 0
                                     var visRight = Math.min(clipRect.width, appRoot.timelineScrollX + clipArea.width - clipRect.x)
                                     var targetX = visRight - implicitWidth - 6
                                     return Math.max(6, Math.min(clipRect.width - implicitWidth - 6, targetX))
@@ -1506,14 +1513,15 @@ Rectangle {
                                 styleColor: Qt.rgba(0, 0, 0, 0.6)
                                 visible: clipRect.width > 35
 
-                                x: {
+                                readonly property real _stickyX: {
+                                    if (!clipRect.isClipVisible) return 6
                                     var visLeft = Math.max(0, appRoot.timelineScrollX - clipRect.x)
-                                    var maxX = clipMenuBtn.x - width - 6
-                                    if (maxX < 6) maxX = 6
+                                    var maxX = Math.max(6, clipMenuBtn.x - 16)
                                     return Math.min(visLeft + 6, maxX)
                                 }
 
-                                width: Math.min(implicitWidth, Math.max(10, clipMenuBtn.x - x - 4))
+                                x: _stickyX
+                                width: Math.min(implicitWidth, Math.max(10, clipMenuBtn.x - _stickyX - 4))
                             }
 
                             MouseArea {
@@ -1893,6 +1901,7 @@ Rectangle {
                             anchors.top: parent.top
                             anchors.topMargin: 3 + clipRect.chapterHeaderHeight + clipRect.clipHeaderHeight
                             x: {
+                                if (!clipRect.isClipVisible) return 0
                                 // Cuánto del borde izquierdo del clip está oculto
                                 var hiddenLeft = appRoot.timelineScrollX - clipRect.x
                                 if (hiddenLeft < 0) hiddenLeft = 0
@@ -2274,8 +2283,10 @@ Rectangle {
                             onXChanged: requestPaint()
                             visible: width > 0 && height > 0 && (
                                 clipRect.isGainModified || 
-                                mouseZone.containsMouse || 
-                                mouseZone.pressedInside || 
+                                waveSelectionMA.containsMouse || 
+                                waveSelectionMA.pressed || 
+                                clipHeaderMA.containsMouse || 
+                                clipHeaderMA.pressed || 
                                 gainHandle.containsMouse || 
                                 gainHandle.pressed
                             )
@@ -2424,7 +2435,7 @@ Rectangle {
                             y: clipRect.gainY - height / 2
                             width: 16
                             height: 16
-                            visible: trackRoot.envCount(modelData.envelope) === 0 && (clipRect.isGainModified || mouseZone.containsMouse || mouseZone.pressedInside)
+                            visible: trackRoot.envCount(modelData.envelope) === 0 && (clipRect.isGainModified || waveSelectionMA.containsMouse || waveSelectionMA.pressed || clipHeaderMA.containsMouse || clipHeaderMA.pressed)
                             z: 50
                             hoverEnabled: true
                             cursorShape: Qt.SizeVerCursor

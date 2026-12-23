@@ -16,6 +16,7 @@
 #include <QTemporaryDir>
 #include <QTimer>
 #include <QStandardPaths>
+#include <QtConcurrent>
 #include <cstring>
 #include <QUrl>
 #if defined(Q_OS_LINUX)
@@ -60,6 +61,15 @@ ProjectIO::ProjectIO(QObject *parent) : QObject(parent)
 ProjectIO::~ProjectIO()
 {
     if (m_recoveryTimer) m_recoveryTimer->stop();
+    waitForRecoveryBackup();
+}
+
+void ProjectIO::waitForRecoveryBackup()
+{
+    m_recoveryPending = false;
+    if (m_recoveryFuture.isRunning()) {
+        m_recoveryFuture.waitForFinished();
+    }
 }
 
 QString ProjectIO::currentDisplayName() const
@@ -115,6 +125,8 @@ void ProjectIO::onModelMutated() { if (!m_suspendDirty) setDirty(true); }
 
 void ProjectIO::newProject()
 {
+    if (m_recoveryTimer) m_recoveryTimer->stop();
+    waitForRecoveryBackup();
     m_suspendDirty = true;
     if (m_trackModel) m_trackModel->reset();
     m_metadata.clear();
@@ -866,6 +878,9 @@ bool ProjectIO::open(const QString &path)
         return false;
     }
 
+    if (m_recoveryTimer) m_recoveryTimer->stop();
+    waitForRecoveryBackup();
+
     const QString resolvedPath = resolveProjectPath(path);
 
     // Crear tempdir como miembro para que los archivos extraídos (portada,
@@ -993,45 +1008,56 @@ QByteArray ProjectIO::buildProjectJsonForRecovery() const
 
 void ProjectIO::saveRecoveryBackup()
 {
-    qDebug() << "[ProjectIO] Entering saveRecoveryBackup()...";
     if (!m_trackModel) {
         qWarning() << "[ProjectIO] m_trackModel is null in saveRecoveryBackup";
         return;
     }
+    if (m_recoveryFuture.isRunning()) {
+        m_recoveryPending = true;
+        return;
+    }
 
     QString recDir = recoveryDir();
-    qDebug() << "[ProjectIO] Recovery dir is:" << recDir;
     QDir().mkpath(recDir);
 
+    struct RecoveryWavTask {
+        int trackIdx;
+        int srcIdx;
+        QString wavPath;
+        QString copyFromPath;
+        TrackModel::SourceSnapshot snapshot;
+    };
+    QVector<RecoveryWavTask> tasks;
+
+    const QString extDir = (m_extractDir && m_extractDir->isValid()) ? m_extractDir->path() : QString();
     const int nTracks = m_trackModel->count();
-    qDebug() << "[ProjectIO] Number of tracks:" << nTracks;
     for (int i = 0; i < nTracks; ++i) {
         const int nSrc = m_trackModel->trackSourceCount(i);
-        qDebug() << "[ProjectIO] Track" << i << "source count:" << nSrc;
         for (int s = 0; s < nSrc; ++s) {
             if (m_trackModel->isSourceRecording(i, s)) {
-                qDebug() << "[ProjectIO] Source" << s << "on track" << i << "is actively recording, skipping WAV backup";
                 continue;
             }
-
-            QString wavPath = QString("%1/track%2_src%3.wav").arg(recDir).arg(i).arg(s);
-            qDebug() << "[ProjectIO] Checking WAV backup for track" << i << "source" << s << "at" << wavPath;
-
-            if (m_trackModel->isSourceDirty(i, s) || !QFile::exists(wavPath)) {
-                int sr = 48000, ch = 2;
-                qint64 totalFloats = 0;
-                const float *srcData = m_trackModel->trackSourceData(i, s, &totalFloats, &sr, &ch);
-                if (srcData && totalFloats > 0 && ch > 0) {
-                    const qint64 frames = totalFloats / ch;
-                    qDebug() << "[ProjectIO] Writing WAV backup of" << frames << "frames, sr" << sr << "ch" << ch;
-                    if (writeWavFloat32(wavPath, srcData, frames, sr, ch)) {
-                        m_trackModel->setSourceDirty(i, s, false);
-                        qDebug() << "[ProjectIO] WAV backup successful";
-                    } else {
-                        qWarning() << "[ProjectIO] Failed to write WAV backup to" << wavPath;
-                    }
+            const QString wavPath = QString("%1/track%2_src%3.wav").arg(recDir).arg(i).arg(s);
+            const bool dirty = m_trackModel->isSourceDirty(i, s);
+            if (!dirty && QFile::exists(wavPath)) {
+                continue;
+            }
+            RecoveryWavTask task;
+            task.trackIdx = i;
+            task.srcIdx = s;
+            task.wavPath = wavPath;
+            if (!dirty && !extDir.isEmpty()) {
+                const QString extWav = QString("%1/track%2_src%3.wav").arg(extDir).arg(i).arg(s);
+                if (QFile::exists(extWav)) {
+                    task.copyFromPath = extWav;
                 }
             }
+            if (task.copyFromPath.isEmpty()) {
+                if (!m_trackModel->trackSourceSnapshot(i, s, task.snapshot)) {
+                    continue;
+                }
+            }
+            tasks.append(std::move(task));
         }
     }
 
@@ -1044,11 +1070,45 @@ void ProjectIO::saveRecoveryBackup()
                        << f.errorString();
             return;
         }
-        qDebug() << "[ProjectIO] project_recovery.json written successfully. Size:" << jsonBytes.size();
         emit hasRecoveryChanged();
     } else {
         qWarning() << "[ProjectIO] Failed to write project_recovery.json to" << jsonPath;
     }
+
+    if (tasks.isEmpty()) {
+        return;
+    }
+
+    m_recoveryFuture = QtConcurrent::run([this, tasks = std::move(tasks)]() {
+        QVector<QPair<int, int>> succeeded;
+        succeeded.reserve(tasks.size());
+        for (const auto &t : tasks) {
+            bool ok = false;
+            if (!t.copyFromPath.isEmpty()) {
+                QFile::remove(t.wavPath);
+                ok = QFile::copy(t.copyFromPath, t.wavPath);
+            } else if (const float *data = t.snapshot.data()) {
+                ok = writeWavFloat32(t.wavPath, data, t.snapshot.frames,
+                                     t.snapshot.sampleRate, t.snapshot.channels);
+            }
+            if (ok) {
+                succeeded.append({t.trackIdx, t.srcIdx});
+            } else {
+                qWarning() << "[ProjectIO] Failed to write WAV backup to" << t.wavPath;
+            }
+        }
+        QMetaObject::invokeMethod(this, [this, succeeded]() {
+            if (m_trackModel) {
+                for (const auto &p : succeeded) {
+                    m_trackModel->setSourceDirty(p.first, p.second, false);
+                }
+            }
+            if (m_recoveryPending) {
+                m_recoveryPending = false;
+                saveRecoveryBackup();
+            }
+        }, Qt::QueuedConnection);
+    });
 }
 
 bool ProjectIO::recoverProject()
@@ -1107,6 +1167,7 @@ bool ProjectIO::recoverProject()
 void ProjectIO::discardRecovery()
 {
     if (m_recoveryTimer) m_recoveryTimer->stop();
+    waitForRecoveryBackup();
     if (m_trackModel) {
         m_trackModel->stopRecoveryWorker();
     }

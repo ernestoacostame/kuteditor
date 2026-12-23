@@ -364,11 +364,26 @@ public:
   QVector<float> trackSourceSamples(int trackIndex, int sourceIdx,
                                     int *outSampleRate, int *outChannels) const;
 
+  struct SourceSnapshot {
+    int sampleRate = 48000;
+    int channels = 2;
+    qint64 frames = 0;
+    std::shared_ptr<const QVector<float>> samples;
+    std::shared_ptr<MmapAudioBuffer> mmapBuffer;
+    const float *data() const {
+      if (mmapBuffer && mmapBuffer->isValid()) return mmapBuffer->constData();
+      return samples ? samples->constData() : nullptr;
+    }
+  };
+
   /// Puntero directo a los samples de un source (mmap o heap, sin copia en memoria).
   const float *trackSourceData(int trackIndex, int sourceIdx,
                                qint64 *outSizeFloats = nullptr,
                                int *outSampleRate = nullptr,
                                int *outChannels = nullptr) const;
+
+  /// Snapshot thread-safe (shared_ptr sin copia) para escritura asíncrona en disco.
+  bool trackSourceSnapshot(int trackIndex, int sourceIdx, SourceSnapshot &out) const;
 
   /// QML-friendly version that returns sample data without output parameters.
   /// Returns an empty QVariantMap if the source doesn't exist.

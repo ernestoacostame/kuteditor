@@ -3324,6 +3324,27 @@ const float *TrackModel::trackSourceData(int trackIndex, int sourceIdx,
   return src.samplesConstData();
 }
 
+bool TrackModel::trackSourceSnapshot(int trackIndex, int sourceIdx, SourceSnapshot &out) const {
+  QMutexLocker lock(&m_bufMutex);
+  if (!isValidIndex(trackIndex))
+    return false;
+  const Track &t = m_tracks[trackIndex];
+  if (sourceIdx < 0 || sourceIdx >= t.sources.size())
+    return false;
+  const AudioSource &src = t.sources[sourceIdx];
+  if (src.channels <= 0)
+    return false;
+  const qint64 totalFloats = src.samplesSize();
+  if (totalFloats <= 0)
+    return false;
+  out.sampleRate = src.sampleRate;
+  out.channels = src.channels;
+  out.frames = totalFloats / src.channels;
+  out.mmapBuffer = src.mmapBuffer;
+  out.samples = src.samples;
+  return out.data() != nullptr && out.frames > 0;
+}
+
 bool TrackModel::isSourceDirty(int trackIndex, int sourceIdx) const {
   QMutexLocker lock(&m_bufMutex);
   if (!isValidIndex(trackIndex))
