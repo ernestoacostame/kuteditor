@@ -16,6 +16,8 @@
 #include <QTemporaryDir>
 #include <QTimer>
 #include <QStandardPaths>
+#include <QCoreApplication>
+#include <QEventLoop>
 #include <QtConcurrent>
 #include <cstring>
 #include <QUrl>
@@ -407,7 +409,11 @@ bool ProjectIO::readTarball(const QString &path,
 
     QDir().mkpath(sourcesDir);
 
-    char buffer[65536];
+    // Buffer de 4 MB para reducir syscalls al extraer proyectos grandes (1+ GB)
+    constexpr qint64 kCopyBufSize = 4 * 1024 * 1024;
+    QByteArray copyBuf(kCopyBufSize, Qt::Uninitialized);
+    char *buffer = copyBuf.data();
+    qint64 sinceProcessEvents = 0;
 
     while (!f.atEnd()) {
         QByteArray blk = f.read(TAR_BLOCK);
@@ -435,17 +441,22 @@ bool ProjectIO::readTarball(const QString &path,
             }
             qint64 bytesLeft = sz;
             while (bytesLeft > 0) {
-                const qint64 chunk = std::min<qint64>(bytesLeft, sizeof(buffer));
+                const qint64 chunk = std::min<qint64>(bytesLeft, kCopyBufSize);
                 const qint64 rd = f.read(buffer, chunk);
                 if (rd <= 0) return false;
-                out.write(buffer, rd);
+                if (out.write(buffer, rd) != rd) return false;
                 bytesLeft -= rd;
+                sinceProcessEvents += rd;
+                if (sinceProcessEvents >= 64 * 1024 * 1024) {
+                    sinceProcessEvents = 0;
+                    QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
+                }
             }
         } else {
             // Ignorar archivo desconocido sin alojar memoria
             qint64 bytesLeft = sz;
             while (bytesLeft > 0) {
-                const qint64 chunk = std::min<qint64>(bytesLeft, sizeof(buffer));
+                const qint64 chunk = std::min<qint64>(bytesLeft, kCopyBufSize);
                 const qint64 rd = f.read(buffer, chunk);
                 if (rd <= 0) return false;
                 bytesLeft -= rd;
