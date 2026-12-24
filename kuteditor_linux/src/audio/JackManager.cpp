@@ -407,7 +407,9 @@ void JackManager::refreshDevices()
                 }
             }
 
-            QHash<QString, JackDevice> byClient;
+            // Primera pasada: puertos candidatos agrupados por cliente.
+            QHash<QString, QStringList> portsByClient;
+            QSet<QString> physClients;
             for (const char **p = capturePorts; *p; ++p) {
                 const QString portName = QString::fromUtf8(*p);
                 const QString client = ::clientOf(portName);
@@ -428,27 +430,54 @@ void JackManager::refreshDevices()
                     }
                 }
 
+                portsByClient[client].append(portName);
+                if (isPhys) physClients.insert(client);
+            }
+            jack_free(capturePorts);
+
+            auto isMonitorPort = [](const QString &portName) {
+                return ::shortPortOf(portName).startsWith(QLatin1String("monitor"), Qt::CaseInsensitive);
+            };
+            auto hasRealCapture = [&](const QStringList &ports) {
+                return std::any_of(ports.begin(), ports.end(),
+                                   [&](const QString &pn) { return !isMonitorPort(pn); });
+            };
+
+            QHash<QString, JackDevice> byClient;
+            for (auto it = portsByClient.cbegin(); it != portsByClient.cend(); ++it) {
+                const QString &client = it.key();
+                QStringList ports = it.value();
+
                 // Si este cliente tiene sufijo numérico (ej. "UNIFY-Chat-75" o "UNIFY-Chat-208")
                 // y el cliente base ("UNIFY-Chat") existe, descartar el subnodo duplicado.
+                // Excepción: PipeWire también numera nodos distintos que comparten
+                // node.description (ej. los dos lados de un filter-chain como DeepFilter).
+                // Si el base solo aporta monitor_* y este aporta captura real, este es el
+                // micrófono de verdad y no se descarta.
                 const auto match = pwNumSuffixRx.match(client);
                 if (match.hasMatch() && allClientNames.contains(match.captured(1))) {
-                    continue;
+                    const QStringList basePorts = portsByClient.value(match.captured(1));
+                    if (hasRealCapture(basePorts) || !hasRealCapture(ports)) {
+                        continue;
+                    }
+                }
+
+                // Un mismo nombre de cliente puede agrupar puertos de varios nodos de PipeWire
+                // (ej. un sink con monitor_* y un source con capture_*). Si hay captura real,
+                // los monitor_* son otra señal (sin procesar) y no deben usarse como canales.
+                if (hasRealCapture(ports)) {
+                    ports.erase(std::remove_if(ports.begin(), ports.end(), isMonitorPort), ports.end());
                 }
 
                 auto &dev = byClient[client];
-                if (dev.id.isEmpty()) {
-                    dev.id = client;
-                    dev.name = client;
-                    dev.description = client;
-                    dev.isInput = true;
-                }
-                if (isPhys) {
-                    dev.isPhysical = true;
-                }
-                dev.portNames.append(portName);
-                dev.channelCount = dev.portNames.size();
+                dev.id = client;
+                dev.name = client;
+                dev.description = client;
+                dev.isInput = true;
+                dev.isPhysical = physClients.contains(client);
+                dev.portNames = ports;
+                dev.channelCount = ports.size();
             }
-            jack_free(capturePorts);
 
             // Ordenar: dispositivos físicos primero, luego virtuales ordenados alfabéticamente
             QVector<JackDevice> sortedInputs;
