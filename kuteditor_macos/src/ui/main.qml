@@ -1497,7 +1497,7 @@ ApplicationWindow {
         title: isFadeIn ? qsTr("Ajustar Fade In") : qsTr("Ajustar Fade Out")
         modal: true
         anchors.centerIn: parent
-        width: 360
+        width: 420
         standardButtons: Dialog.Ok | Dialog.Cancel
 
         property int trackIndex: -1
@@ -1537,6 +1537,7 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 Button {
                     text: "- 0.5s"
+                    Layout.preferredWidth: 64
                     onClicked: {
                         let v = Math.max(0, (parseFloat(fadeSecField.text) || 0) - 0.5)
                         fadeSecField.text = v.toFixed(2)
@@ -1544,6 +1545,7 @@ ApplicationWindow {
                 }
                 Button {
                     text: "- 0.1s"
+                    Layout.preferredWidth: 64
                     onClicked: {
                         let v = Math.max(0, (parseFloat(fadeSecField.text) || 0) - 0.1)
                         fadeSecField.text = v.toFixed(2)
@@ -1552,12 +1554,16 @@ ApplicationWindow {
                 TextField {
                     id: fadeSecField
                     Layout.fillWidth: true
+                    Layout.minimumWidth: 72
+                    Layout.preferredWidth: 80
+                    horizontalAlignment: Text.AlignHCenter
                     inputMethodHints: Qt.ImhFormattedNumbersOnly
                     selectByMouse: true
                     onAccepted: customFadeDialog.accept()
                 }
                 Button {
                     text: "+ 0.1s"
+                    Layout.preferredWidth: 64
                     onClicked: {
                         let v = (parseFloat(fadeSecField.text) || 0) + 0.1
                         fadeSecField.text = v.toFixed(2)
@@ -1565,6 +1571,7 @@ ApplicationWindow {
                 }
                 Button {
                     text: "+ 0.5s"
+                    Layout.preferredWidth: 64
                     onClicked: {
                         let v = (parseFloat(fadeSecField.text) || 0) + 0.5
                         fadeSecField.text = v.toFixed(2)
